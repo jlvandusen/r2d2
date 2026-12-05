@@ -107,15 +107,17 @@ flowchart LR
 - The motor leads are 600 mm long, which is not enough to reach the body. Extend them with 16 AWG for the phases and
   the signal cable. Ask ZLTECH for the connector types and pinout before you cut anything.
 - Set up the driver first with ZLTECH's PC tool over USB/RS485: node address, speed mode, accel/decel ramps, current
-  limit. Spin each wheel on the bench before it goes in the droid. The driver's Modbus registers are in its manual
-  (**VERIFY**).
+  limit. Then run the [bench-test sketch](../firmware/README.md#bench-test) from an ESP32. It checks the encoder and
+  pole settings, wheel direction and the watchdog stop.
 - **Control:** the droid controller sends left and right wheel speeds to the driver over RS485 Modbus. If you use the
-  SHADOW controller (`jlvandusen/SHADOW-R2-ESP32-Conversion`), its foot-drive output needs a Modbus writer in place
-  of the Sabertooth/Roboteq serial packets. That is the next software task.
+  SHADOW controller (`jlvandusen/SHADOW-R2-ESP32-Conversion`), the [`ZlacDrive` library](../firmware/README.md)
+  replaces the Sabertooth calls. The README there explains the UART change it needs.
 
 ## 6. Bench test
 
-1. With the droid on blocks, check each wheel spins the right way at low speed, then run each one up to full speed.
+1. With the droid on blocks, run the [bench-test sketch](../firmware/README.md#bench-test). Check each wheel spins
+   forward at low speed, then run each one up to full speed. Pull the RS485 lead while a wheel is spinning: it must
+   stop within about 0.3 s.
 2. Lower the droid. With the motors off, push it by hand: it should roll freely on the drive wheels and rollers.
 3. Drive slowly on a hard floor. Each outer foot should rest on its drive wheel, with the roller only touching when
    the droid tips forward.

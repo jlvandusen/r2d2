@@ -53,6 +53,7 @@ The check report and `layout.json` go to `artifacts/foot_drive/`, which is gitig
 
 - **[Build guide](docs/BUILD_GUIDE.md):** print, assemble, wire and test.
 - **[Bill of materials](BOM.md):** with where to buy each part.
+- **[Firmware](firmware/README.md):** the ZLAC8015D driver library for the ESP32, and a bench-test sketch.
 - `print/R`, `print/L`: print-ready STLs for the right and left feet.
 - `step/`: STEP files for Fusion 360. `cut/axle_plate.dxf`: the laser-cut aluminium axle plate.
 
