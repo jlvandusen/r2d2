@@ -75,6 +75,20 @@ def main(src=DEFAULT_SRC):
             "motor_frame": "Frame/AMotorFrameB.stl", "side_frame": "Frame/ASideFrameA.stl",
         }.items()},
     }
+    # inboard trim (AShell2) top height map: z_top(x, y) for y < inboard edge, so the axle nut/cable can be checked
+    s2 = load(src, "Shells/AShell2.stl")
+    s2.apply_translation([-x0, -floor, -zc])
+    s2.vertices = s2.vertices[:, [0, 2, 1]]
+    gx = np.arange(-175, 176, 5.0)
+    gy = np.arange(-56, -4, 2.0)
+    GX, GY = np.meshgrid(gx, gy)
+    org = np.c_[GX.ravel(), GY.ravel(), np.full(GX.size, 300.0)]
+    loc, idx, _ = s2.ray.intersects_location(org, np.tile([0, 0, -1.0], (len(org), 1)), multiple_hits=False)
+    zmap = np.full(len(org), -1.0)
+    zmap[idx] = loc[:, 2]
+    data["inboard_trim_heightmap"] = {"x": gx.tolist(), "y": gy.tolist(),
+                                      "z": np.round(zmap.reshape(GX.shape), 1).tolist(),
+                                      "_": "z top of AShell2 at (x, y); -1 = nothing there"}
     out = ROOT / "params" / "baddley_frame.json"
     out.parent.mkdir(exist_ok=True)
     out.write_text(json.dumps(data, indent=1))

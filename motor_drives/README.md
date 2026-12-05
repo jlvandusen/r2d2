@@ -32,42 +32,51 @@ uv pip install -p .venv\Scripts\python.exe cadquery trimesh shapely networkx rtr
 ## Build
 
 ```powershell
-.venv\Scripts\python.exe cad\build.py        # STEP + STL per part, preview_views.png, preview_iso.png, report.md
+.venv\Scripts\python.exe cad\build.py           # full build with 3D renders
+.venv\Scripts\python.exe cad\build.py --fast    # skips the 3D renders
 ```
 
-The build writes to `artifacts/foot_drive/`, which is gitignored. It solves the layout against the shell's inside
-shape: the sloped end walls, the inside of the top, the leg pins and the outboard wall. Then it places the braces and
-checks every part against every other part for overlap. It exits non-zero if any check fails.
+The build solves the layout against the shell's inside shape: the sloped end walls, the inside of the top, the leg
+pins, the outboard wall, the inboard trim and the shell screws. Then it places the braces and checks every part
+against every other part for overlap. It exits non-zero if any check fails.
 
-## Current layout: hub motor (`layout.type = hub_motor`)
+It writes these committed outputs:
 
-- **Drive:** one self-contained brushless hub-motor wheel, with a cantilever axle held by a clamp on the inboard
-  plate. It sits as far forward as the shell allows.
-- **Rear support:** a fixed 100 x 24 mm scooter wheel on 608 bearings and an M8 bolt. It is lifted 3.5 mm so the
-  drive wheel carries the load. Outer feet only roll along their length, so nothing needs to swivel.
-- **Frame:** two 7 mm plates shaped to the inside of the shell, joined by four braces with M4 heat-set inserts.
+- `print/R/`, `print/L/`: STLs per part, oriented for printing.
+- `step/`: the assembly and per-part STEP files.
+- `cut/axle_plate.dxf`
+- `docs/img/`: the images.
+
+The check report and `layout.json` go to `artifacts/foot_drive/`, which is gitignored.
+
+## Current design: ZLTECH 5 in hub motor (`layout.type = hub_motor`)
+
+- **[Build guide](docs/BUILD_GUIDE.md):** print, assemble, wire and test.
+- **[Bill of materials](BOM.md):** with where to buy each part.
+- `print/R`, `print/L`: print-ready STLs for the right and left feet.
+- `step/`: STEP files for Fusion 360. `cut/axle_plate.dxf`: the laser-cut aluminium axle plate.
+
+![views](docs/img/views.png)
 
 ### What fits a Baddley MK3 outer foot
 
 These sizes keep 3 mm clearance to the shell.
 
-| Shell bottom above floor | Largest drive wheel | Rear roller behind a 128 mm hub |
-|---|---|---|
-| 15.4 mm (Baddley default) | about 140 mm | up to about 120 mm |
-| 25.4 mm (the 1 in limit) | about 152 mm | — |
+| Shell bottom above floor | Largest drive wheel |
+|---|---|
+| 15.4 mm (Baddley default) | about 140 mm |
+| 25.4 mm (the 1 in limit) | about 152 mm |
 
-A 6.5 in hoverboard wheel (165 mm) and an M365 8.5 in wheel (216 mm) do not fit. The sloped end walls and the
-leg pins (x about 0, z 143-161) are what stop them.
+A 6.5 in hoverboard wheel (165 mm) and an M365 8.5 in wheel (216 mm) do not fit.
 
-### Open items (VERIFY)
-
-- **Hub motor:** the model, tyre OD, hub width, axle diameter and flats, and axle stub length. With the assumed
-  30 mm stub, the inboard clamp sticks out 14 mm past the shell's inboard edge.
-- **Frank Pirz shell:** its inside profile, from the DWG (converted to DXF) or calipers, to go in
-  `shell_profiles.pirz`.
+Four things fix the drive wheel's position. The shell's sloped end walls, the leg pins and Baddley's shell screws
+leave room for the 131 mm hub only between about x = -26 and x = 0. The inboard trim decides where the axle nut and
+cable can come out. The solver puts the wheel as close under the leg as those allow, and puts the roller on the side
+with room.
 
 ## Parked: geared MY6812 (`alt_geared`)
 
 A 24 V 100 W MY6812 scooter motor with a 2-stage printed herringbone train: 12:50 at m1.5, then 12:44 at m2, about
 15.3:1. Baddley's own train is about 3.4:1, which is far too little for a 2700 rpm motor. Across the foot, the motor
-body sticks out about 27 mm past the inboard edge. A printed worm on the bare motor shaft would overheat.
+body sticks out about 27 mm past the inboard edge. A printed worm on the bare motor shaft would overheat. The gear
+generator stays in `cad/gears.py`.

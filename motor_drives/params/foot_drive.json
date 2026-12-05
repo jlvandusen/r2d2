@@ -10,47 +10,90 @@
     "wall_clear": 3.0
   },
   "hub": {
-    "model": "5 in brushless hub motor (VERIFY model)",
-    "tyre_od": 128.0,
-    "tyre_width": 50.0,
-    "hub_width": 58.0,
-    "_hub_width": "VERIFY: widest part of the motor body/tyre across the axle",
-    "axle_sides": 1,
-    "_axle_sides": "1 = hoverboard-style cantilever axle on the inboard side; 2 = through axle clamped by both plates",
-    "axle_d": 12.0,
-    "axle_flats": 10.0,
-    "axle_len": 30.0,
-    "_axle": "VERIFY diameter, across-flats and length beyond the hub face",
-    "cable_notch": 10.0,
+    "model": "ZLTECH ZLLG50ASM200 V2.0 (5 in, 24 V, 150 W, single shaft, 4096 magnetic encoder)",
+    "_source": "robotmotor.com dimension drawing ZLLG50ASM200 V2.0 single shaft",
+    "rated_rpm": 270,
+    "max_rpm": 350,
+    "rated_torque_Nm": 3.0,
+    "peak_torque_Nm": 9.0,
+    "mass_kg": 1.95,
+    "tyre_od": 131.0,
+    "tyre_w": 39.0,
+    "cover_w": 12.5,
+    "cover_d": 100.0,
+    "_cover_d": "VERIFY: side cover diameter is not dimensioned on the drawing (estimated)",
+    "body_w": 64.0,
+    "_body_w": "12.5 + 39 + 12.5 from the drawing (102.75 overall - 38.75 shaft)",
+    "shaft_thread": "M14x1.5",
+    "shaft_d": 14.0,
+    "shaft_flats": 9.9,
+    "shaft_len": 38.75,
+    "shoulder_len": 3.75,
+    "shoulder_d": 20.0,
+    "_shoulder_d": "VERIFY",
+    "nut_af": 22.0,
+    "nut_h": 12.0,
+    "washer_od": 28.0,
+    "washer_t": 2.5,
+    "cable_exit": "axial, out of the shaft end; 600 mm leads to power + signal connectors",
+    "cable_bend_len": 30.0,
     "x": "auto",
-    "_x": "auto = as far forward as the shell allows; or a number",
-    "clamp_screw": "M5",
-    "clamp_screw_clear": 5.5
+    "_x": "auto = forward-most position that clears the shell, leg pins and shell screw bosses"
   },
   "roller": {
-    "od": 100.0,
+    "od": 80.0,
     "width": 24.0,
     "bore": 8.0,
     "bearing": "608 x2",
-    "_": "100 x 24 mm scooter wheel with 608 bearings (buy), fixed, on an M8 bolt",
+    "_": "80 x 24 mm polyurethane wheel with 608 bearings (bought), fixed, M8 bolt through both plates",
     "lift": 3.5,
     "x": "auto",
     "gap_to_drive": 6.0
   },
   "frame": {
-    "plate_t": 7.0,
+    "inboard_t": 10.0,
+    "boss_t": 14.0,
+    "boss_r": 30.0,
+    "_boss": "printed boss around the axle on the inboard face; with the aluminium axle plate the boss is 10 mm",
+    "outboard_t": 7.0,
     "plate_bottom_z": 22.0,
     "plate_top_z": 162.0,
-    "inner_y0": 0.0,
-    "outer_y1": "auto",
-    "_outer_y1": "auto = outboard wall minus wall_clear at plate_top_z",
-    "wheel_side_clear": 3.0,
+    "wheel_clear": 3.0,
     "brace_t": 12.0,
+    "brace_len": 24.0,
     "brace_screw": "M4",
     "insert_d": 5.6,
     "insert_depth": 8.0,
+    "m5_insert_d": 6.4,
+    "m5_insert_depth": 10.0,
     "lighten": true,
-    "keep_baddley_holes": true
+    "axle_plate": {
+      "enabled": true,
+      "t": 4.76,
+      "material": "6061 aluminium 3/16 in",
+      "w": 56.0,
+      "above": 25.0,
+      "screw": "M5",
+      "holes": [
+        [
+          -20,
+          12
+        ],
+        [
+          20,
+          12
+        ],
+        [
+          -20,
+          -25
+        ],
+        [
+          20,
+          -25
+        ]
+      ],
+      "_": "laser-cut plate under the axle nut (DXF in cut/). Holes are (dx, dz) from the axle centre"
+    }
   },
   "shell_profiles": {
     "baddley": {
@@ -93,7 +136,21 @@
           84.4
         ]
       ],
-      "inboard_edge_y": -5.1
+      "inboard_edge_y": -5.1,
+      "shell_screws": [
+        {
+          "x": -83.5,
+          "z": 119.0,
+          "d": 4.5
+        },
+        {
+          "x": 77.0,
+          "z": 119.0,
+          "d": 4.5
+        }
+      ],
+      "_shell_screws": "screw holes found in the outboard wall of AShell1 (VERIFY size); frame gets M4 insert bosses there",
+      "screw_boss_r": 7.0
     },
     "pirz": {
       "_": "VERIFY: needs Frank Pirz shell interior (DWG -> DXF or calipers)"
@@ -170,5 +227,11 @@
     "plates": "PETG or PA-CF, 4 walls, 40% gyroid",
     "clamps": "PETG/PA-CF 100%",
     "tyre": "n/a (bought wheels)"
+  },
+  "electronics": {
+    "driver": "ZLTECH ZLAC8015D dual-channel servo driver, 24-48 V, RS485 Modbus / CANopen, 150 x 97 x 31 mm",
+    "battery": "24 V nominal (7S Li-ion or 8S LiFePO4), 10 Ah+, with BMS",
+    "fuse_A": 30,
+    "wire_awg_power": 14
   }
 }
