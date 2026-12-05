@@ -1,9 +1,0 @@
-{
-  "additionalFiles": "",
-  "compiler.optimization_flags": "-Os",
-  "customBuildProperties": "",
-  "fqbn": "esp32:esp32:esp32",
-  "hardwareFolders": "C:\\Users\\james\\AppData\\Local\\Arduino15\\packages",
-  "otherLibrariesFolders": "C:\\Users\\james\\Documents\\Arduino\\libraries",
-  "sketchLocation": "C:\\Users\\james\\repos\\personal\\r2d2\\motor_drives\\firmware\\ZlacDrive\\examples\\BenchTest"
-}

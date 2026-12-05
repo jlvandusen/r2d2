@@ -2,3 +2,4 @@
 artifacts/
 __pycache__/
 motor_drives/params/baddley_frame.json
+motor_drives/firmware/**/build/
