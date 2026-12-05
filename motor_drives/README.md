@@ -32,7 +32,7 @@ uv pip install -p .venv\Scripts\python.exe cadquery trimesh shapely networkx rtr
 ## Build
 
 ```powershell
-.venv\Scripts\python.exe caduild.py        # STEP + STL per part, preview_views.png, preview_iso.png, report.md
+.venvScriptspython.exe cadbuild.py        # STEP + STL per part, preview_views.png, preview_iso.png, report.md
 ```
 
 The build writes to `artifacts/foot_drive/`, which is gitignored. It solves the layout against the shell's inside
