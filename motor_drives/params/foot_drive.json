@@ -1,0 +1,160 @@
+{
+  "_about": "R2-D2 outer foot drive cartridge, MY6812 scooter motor. ONE home for every size: cad/build.py (CadQuery) and the Fusion 360 build both read this file. Units mm/deg. Foot coords: x forward (drive wheel end), y outboard, z up, floor z=0, x=0 at shell length centre. VERIFY = measure with calipers before printing.",
+  "units": "mm",
+  "layout": {
+    "type": "parallel_spur",
+    "_types": "parallel_spur = motor parallel to axle, 2-stage printed herringbone (built). inline_worm = motor along the foot, worm to axle (next stage).",
+    "y_offset": 0.0,
+    "_y_offset": "shifts the whole cartridge outboard (+) inside the shell; build.py reports the motor overhang past the inboard edge and the outboard wall clearance"
+  },
+  "motor": {
+    "model": "MY6812 24V 100W (vxb 1181-7663)",
+    "rpm_no_load": 2700,
+    "torque_rated_Nm": 0.35,
+    "body_d": 68.0,
+    "body_len": 75.0,
+    "_body_len": "VERIFY: listing says 103 overall incl. shaft",
+    "shaft_d": 8.0,
+    "shaft_flat": 7.0,
+    "_shaft_flat": "VERIFY: across-flat size of the D cut",
+    "shaft_len": 20.0,
+    "_shaft_len": "VERIFY: face to end of the thread",
+    "boss_d": 22.0,
+    "boss_h": 3.0,
+    "_boss": "VERIFY: raised pilot on the motor face",
+    "mount_holes": 3,
+    "mount_pcd": 50.0,
+    "mount_screw": "M5",
+    "mount_clear_d": 5.5,
+    "mount_slot_deg": 20.0,
+    "_mount": "VERIFY count/PCD/thread. Holes are cut as arc slots of mount_slot_deg so the motor can rotate to align",
+    "angle_from_layshaft_deg": 175.0
+  },
+  "gears": {
+    "pressure_deg": 20.0,
+    "helix_deg": 20.0,
+    "herringbone": true,
+    "backlash": 0.15,
+    "stage1": {
+      "module": 1.5,
+      "z_pinion": 12,
+      "z_gear": 50,
+      "face": 8.0
+    },
+    "stage2": {
+      "module": 2.0,
+      "z_pinion": 12,
+      "z_gear": 44,
+      "face": 10.0
+    },
+    "plane_gap": 1.0,
+    "motor_bore": {
+      "d": 8.2,
+      "flat": 7.2
+    },
+    "layshaft_bore": {
+      "d": 8.1,
+      "flat": 7.1
+    },
+    "layshaft_angle_from_axle_deg": 160.0,
+    "layshaft": "live 8 mm D-shaft in 608 bearings (motor plate + outer plate)"
+  },
+  "wheel": {
+    "x": 70.27,
+    "_x": "Baddley MK3 drive axle position",
+    "hub_od": 100.0,
+    "tyre_od": 118.0,
+    "width": 34.0,
+    "tyre_material": "TPU 95A",
+    "axle_d": 8.0,
+    "bearing": "608",
+    "y_gap_inner": 3.0,
+    "axle": "live 8 mm D-shaft in 608 bearings (inner + outer plate); hub and wheel gear keyed by the D flat plus an M3 cross pin",
+    "bore": {
+      "d": 8.2,
+      "flat": 7.2
+    },
+    "cross_pin_d": 3.2
+  },
+  "roller": {
+    "count": 1,
+    "x": -97.65,
+    "od": 64.0,
+    "width": 30.0,
+    "lift": 3.5,
+    "_lift": "roller sits this much above the floor so the drive wheel carries the load (Baddley's omni sits 3.5 up)",
+    "axle_d": 8.0,
+    "bearing": "608",
+    "tyre": true
+  },
+  "bearings": {
+    "608": {
+      "id": 8.0,
+      "od": 22.0,
+      "w": 7.0
+    },
+    "6000": {
+      "id": 10.0,
+      "od": 26.0,
+      "w": 8.0
+    },
+    "fit_clear": 0.1
+  },
+  "frame": {
+    "plate_inner_t": 7.0,
+    "plate_motor_t": 7.0,
+    "plate_outer_t": 7.0,
+    "outline": "baddley",
+    "_outline": "baddley = Baddley MK3 ASideFrameA outline extracted locally (params/baddley_frame.json, gitignored); rect = fallback box below",
+    "rect": {
+      "x0": -130.0,
+      "x1": 100.0,
+      "z0": 16.7,
+      "z1": 171.0
+    },
+    "rear_tab": true,
+    "_rear_tab": "extends the plates back around the roller axle",
+    "keep_baddley_holes": true,
+    "brace_screw": "M4",
+    "insert_d": 5.6,
+    "insert_depth": 8.0,
+    "braces": [
+      {
+        "name": "top",
+        "x0": -95.0,
+        "x1": 88.0,
+        "z0": 120.0,
+        "z1": 132.0
+      },
+      {
+        "name": "rear",
+        "x0": -100.0,
+        "x1": -88.0,
+        "z0": 72.0,
+        "z1": 116.0
+      },
+      {
+        "name": "front",
+        "x0": 84.0,
+        "x1": 96.0,
+        "z0": 124.0,
+        "z1": 160.0
+      }
+    ],
+    "clear": 2.0
+  },
+  "shell_fit": {
+    "baddley_shell_stl": "Shells/AShell1.stl",
+    "min_wall_clear": 2.0
+  },
+  "print": {
+    "gears": "PETG or PA-CF, 100% infill for pinions, 4 walls",
+    "plates": "PETG, 4 walls, 40% gyroid",
+    "tyre": "TPU 95A"
+  },
+  "shafts": {
+    "d": 8.0,
+    "flat": 7.0,
+    "_": "8 mm D-shaft stock (e.g. 8 mm D-cut steel rod); cut lengths are in the build report"
+  }
+}
