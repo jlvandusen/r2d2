@@ -29,10 +29,45 @@ uv pip install -p .venv\Scripts\python.exe cadquery trimesh shapely networkx rtr
 .venv\Scripts\python.exe tools\extract_baddley.py "<path to ...\DriveUnits & OuterFeet\DriveA>"
 ```
 
-## Drive options under study
+## Build
 
-| Option | Reduction | Fits a Baddley shell (171 mm tall, about 100 mm usable width) |
+```powershell
+.venv\Scripts\python.exe caduild.py        # STEP + STL per part, preview_views.png, preview_iso.png, report.md
+```
+
+The build writes to `artifacts/foot_drive/`, which is gitignored. It solves the layout against the shell's inside
+shape: the sloped end walls, the inside of the top, the leg pins and the outboard wall. Then it places the braces and
+checks every part against every other part for overlap. It exits non-zero if any check fails.
+
+## Current layout: hub motor (`layout.type = hub_motor`)
+
+- **Drive:** one self-contained brushless hub-motor wheel, with a cantilever axle held by a clamp on the inboard
+  plate. It sits as far forward as the shell allows.
+- **Rear support:** a fixed 100 x 24 mm scooter wheel on 608 bearings and an M8 bolt. It is lifted 3.5 mm so the
+  drive wheel carries the load. Outer feet only roll along their length, so nothing needs to swivel.
+- **Frame:** two 7 mm plates shaped to the inside of the shell, joined by four braces with M4 heat-set inserts.
+
+### What fits a Baddley MK3 outer foot
+
+These sizes keep 3 mm clearance to the shell.
+
+| Shell bottom above floor | Largest drive wheel | Rear roller behind a 128 mm hub |
 |---|---|---|
-| MY6812 24 V 100 W scooter motor plus a 2-stage printed herringbone train (12:50 at m1.5, then 12:44 at m2, 15.3:1 overall) | printed | Yes in side view. Across the foot, the motor body sticks out about 27 mm past the shell's inboard edge (VERIFY). |
-| Inline motor with a worm to the axle | worm | Narrow. A printed worm running at 2700 rpm would overheat, so it needs a bought steel worm and a bronze wheel. |
-| Hub motor wheel | none | Only if the wheel is no larger than about 165 mm (6.5 in). An M365 8.5 in wheel (about 216 mm) is taller than the shell. |
+| 15.4 mm (Baddley default) | about 140 mm | up to about 120 mm |
+| 25.4 mm (the 1 in limit) | about 152 mm | — |
+
+A 6.5 in hoverboard wheel (165 mm) and an M365 8.5 in wheel (216 mm) do not fit. The sloped end walls and the
+leg pins (x about 0, z 143-161) are what stop them.
+
+### Open items (VERIFY)
+
+- **Hub motor:** the model, tyre OD, hub width, axle diameter and flats, and axle stub length. With the assumed
+  30 mm stub, the inboard clamp sticks out 14 mm past the shell's inboard edge.
+- **Frank Pirz shell:** its inside profile, from the DWG (converted to DXF) or calipers, to go in
+  `shell_profiles.pirz`.
+
+## Parked: geared MY6812 (`alt_geared`)
+
+A 24 V 100 W MY6812 scooter motor with a 2-stage printed herringbone train: 12:50 at m1.5, then 12:44 at m2, about
+15.3:1. Baddley's own train is about 3.4:1, which is far too little for a 2700 rpm motor. Across the foot, the motor
+body sticks out about 27 mm past the inboard edge. A printed worm on the bare motor shaft would overheat.
