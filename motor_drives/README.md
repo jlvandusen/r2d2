@@ -14,6 +14,9 @@ Status: work in progress. Nothing here has been test-printed yet.
   `params/baddley_frame.json` with the side-frame outline, the leg-pin and shell holes, and the wheel and omni
   positions, all in foot coordinates. That file is gitignored, because the Baddley and Pirz designs are released
   for non-commercial use and are not redistributed here.
+- `tools/extract_pirz.py` does the same for Frank Pirz's shell. It reads the 1:1 AutoCAD PDF drawings in your own
+  copy of his `mc.foot.drive.and.shell.zip` (no PDF library needed) and writes the gitignored
+  `params/pirz_frame.json`.
 
 Foot coordinates are in millimetres:
 
@@ -27,6 +30,7 @@ Foot coordinates are in millimetres:
 uv venv -p 3.13 .venv
 uv pip install -p .venv\Scripts\python.exe cadquery trimesh shapely networkx rtree manifold3d matplotlib
 .venv\Scripts\python.exe tools\extract_baddley.py "<path to ...\DriveUnits & OuterFeet\DriveA>"
+.venv\Scripts\python.exe -I tools\extract_pirz.py "<path to>\mc.foot.drive.and.shell.zip"   # Pirz shells only
 ```
 
 ## Build
@@ -34,6 +38,7 @@ uv pip install -p .venv\Scripts\python.exe cadquery trimesh shapely networkx rtr
 ```powershell
 .venv\Scripts\python.exe cad\build.py           # full build with 3D renders
 .venv\Scripts\python.exe cad\build.py --fast    # skips the 3D renders
+.venv\Scripts\python.exe cad\build.py --shell pirz   # the Frank Pirz shell variant
 ```
 
 The build solves the layout against the shell's inside shape: the sloped end walls, the inside of the top, the leg
@@ -48,6 +53,10 @@ It writes these committed outputs:
 - `docs/img/`: the images.
 
 The check report and `layout.json` go to `artifacts/foot_drive/`, which is gitignored.
+
+`--shell pirz` writes only the parts that differ from the Baddley set, to `print/pirz/R`, `print/pirz/L` and
+`step/pirz/`. Its images, assembly STEP and report show Pirz's shell, so they stay in the gitignored
+`artifacts/foot_drive_pirz/`. See [Fitting a Frank Pirz shell](docs/BUILD_GUIDE.md#fitting-a-frank-pirz-shell).
 
 ## Current design: ZLTECH 5 in hub motor (`layout.type = hub_motor`)
 

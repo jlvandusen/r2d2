@@ -153,7 +153,38 @@
       "screw_boss_r": 7.0
     },
     "pirz": {
-      "_": "VERIFY: needs Frank Pirz shell interior (DWG -> DXF or calipers)"
+      "_": "Frank Pirz (Media Conversions) shell: the profile is NOT stored here. tools/extract_pirz.py reads your own copy of his mc.foot.drive.and.shell.zip and writes params/pirz_frame.json (gitignored). Build with: cad/build.py --shell pirz"
+    }
+  },
+  "shell_options": {
+    "_": "Sizes of OUR parts that depend on the shell (only the non-default shells need an entry). Applied on top of the sections above when building that shell.",
+    "pirz": {
+      "floor_clear": 22.0,
+      "_floor_clear": "apron bottom (the Pirz shell's lowest point) above the floor. 16 is the least that keeps 3 mm between the wheel top and the ankle channel floor; 25.4 is the limit",
+      "y_shift": -1.6,
+      "_y_shift": "moves the whole cartridge 1.6 mm inboard so both plates clear the shell's vertical braces (about 2 mm inboard, 1 mm outboard)",
+      "frame": {
+        "plate_top_z": 172.0,
+        "_plate_top_z": "taller plates: the ankle bolt goes through them near the top (capped 4 mm under the shell top)",
+        "outboard_t": 10.0,
+        "_outboard_t": "10 mm so the ankle bolt's square nut sits in a 7 mm pocket in the outer face with 3 mm behind it"
+      },
+      "pirz_mount": {
+        "tab_t": 6.0,
+        "tab_r": 9.0,
+        "tab_gap": 0.3,
+        "bolt_clear_d": 6.8,
+        "_tabs": "printed tabs on the plates under the four corners of the shell's bottom plate; 1/4-20 bolts go up through them into Pirz's own nut traps",
+        "track_clear": 0.6,
+        "notch_margin": 2.0,
+        "ankle": {
+          "shoulder_hole_d": 9.9,
+          "thread_hole_d": 8.6,
+          "nut_w": 14.6,
+          "nut_t": 7.0,
+          "_": "Pirz's ankle pivot: 3/8 in shoulder bolt (5/16-18 thread, VERIFY) through both plates; 5/16-18 square nut (9/16 in) in a pocket in the outer face of the outboard plate"
+        }
+      }
     }
   },
   "bearings": {

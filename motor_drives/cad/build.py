@@ -1,14 +1,18 @@
 """R2-D2 outer foot hub-motor cartridge: parametric build from params/foot_drive.json.
 
-    .venv\\Scripts\\python.exe cad\\build.py              # solve, build, check, export, render, report
-    .venv\\Scripts\\python.exe cad\\build.py --fast       # skip the 3D renders
+    .venv\\Scripts\\python.exe cad\\build.py                  # solve, build, check, export, render, report
+    .venv\\Scripts\\python.exe cad\\build.py --fast           # skip the 3D renders
+    .venv\\Scripts\\python.exe cad\\build.py --shell pirz     # Frank Pirz shell variant (needs params/pirz_frame.json)
 
-Outputs
+Outputs (Baddley MK3 shell, the default)
   print/R/*.stl, print/L/*.stl    print-ready parts, laid flat, right and left (mirror) feet
   step/*.step                     parts and the assembly as modelled (foot coords)
   cut/axle_plate.dxf              laser-cut aluminium axle plate (2 per droid: one per foot, symmetric)
   docs/img/*.png                  side/end views, iso and exploded renders
   artifacts/foot_drive/report.md  fit checks and part sizes (also printed)
+Outputs (--shell pirz)
+  print/pirz/R, print/pirz/L, step/pirz/   the parts that differ for the Pirz shell (our geometry only)
+  artifacts/foot_drive_pirz/      report, views and fit renders: they show Pirz's shell, so they stay gitignored
 
 Foot coords (mm): x forward, y outboard, z up, floor z=0, x=0 = shell length centre.
 """
@@ -22,9 +26,28 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 P = json.loads((ROOT / "params" / "foot_drive.json").read_text())
-LOCAL = ROOT / "params" / "baddley_frame.json"          # optional, gitignored (local extraction)
-OUT = ROOT / "artifacts" / "foot_drive"
+SHELL = sys.argv[sys.argv.index("--shell") + 1] if "--shell" in sys.argv else P["layout"]["shell"]
+OPT = P.get("shell_options", {}).get(SHELL, {})          # shell-specific sizes of OUR parts (committed)
+P["frame"].update(OPT.get("frame", {}))
+LOCAL = ROOT / "params" / f"{SHELL}_frame.json"          # local extraction from the shell maker's files, gitignored
+VARIANT = "" if SHELL == "baddley" else SHELL
+OUT = ROOT / "artifacts" / ("foot_drive" + (f"_{VARIANT}" if VARIANT else ""))
+PRINT_DIR = ROOT / "print" / VARIANT if VARIANT else ROOT / "print"
+STEP_DIR = ROOT / "step" / VARIANT if VARIANT else ROOT / "step"
+IMG_DIR = OUT / "img" if VARIANT else ROOT / "docs" / "img"    # Pirz images show his shell: never committed
 FAST = "--fast" in sys.argv
+
+
+def shell_profile():
+    prof = P["shell_profiles"].get(SHELL, {})
+    if "end_wall_x0" in prof:
+        return prof
+    if LOCAL.exists():
+        data = json.loads(LOCAL.read_text())
+        if "profile" in data:
+            return data["profile"]
+    raise SystemExit(f"No {SHELL} shell profile: run tools/extract_{SHELL}.py on your own copy of the shell files first "
+                     f"(it writes params/{SHELL}_frame.json, which stays out of git).")
 
 
 # ================================================================ shell envelope
@@ -32,16 +55,17 @@ class Shell:
     """Inside of an outer-foot shell in foot coords, shifted for the chosen floor clearance."""
 
     def __init__(self, prof, floor_clear, c):
-        self.s = floor_clear - 15.4          # profiles were measured with the shell bottom at 15.4
-        self.x0 = prof["end_wall_x0"] + prof["end_wall_slope"] * self.s
+        # profiles are stored at the floor clearance they were measured at (Baddley: shell bottom 15.4 above floor)
+        self.s = s = floor_clear - prof.get("measured_floor_clear", 15.4)
+        self.x0 = prof["end_wall_x0"] + prof["end_wall_slope"] * s
         self.k = prof["end_wall_slope"]
-        self.top = prof["top_z"] + self.s
+        self.top = prof["top_z"] + s
         lp = prof["leg_pins"]
-        self.pins = (lp["x0"], lp["x1"], lp["z0"] + self.s, lp["z1"] + self.s)
+        self.pins = (lp["x0"], lp["x1"], lp["z0"] + s, lp["z1"] + s)
         self.pins_y = (lp["y0"], lp["y1"])
-        self.wall = [(z + self.s, y) for z, y in prof["outboard_wall"]]
+        self.wall = [(z + s, y) for z, y in prof["outboard_wall"]]
         self.inboard = prof["inboard_edge_y"]
-        self.screws = [dict(s, z=s["z"] + self.s) for s in prof.get("shell_screws", [])]
+        self.screws = [dict(sc, z=sc["z"] + s) for sc in prof.get("shell_screws", [])]
         self.boss_r = prof.get("screw_boss_r", 7.0)
         self.bottom = floor_clear
         self.c = c
@@ -49,10 +73,31 @@ class Shell:
         if LOCAL.exists():
             hm = json.loads(LOCAL.read_text()).get("inboard_trim_heightmap")
             if hm:
-                self.trim = (np.array(hm["x"]), np.array(hm["y"]), np.array(hm["z"]) + self.s)
+                self.trim = (np.array(hm["x"]), np.array(hm["y"]), np.array(hm["z"]) + s)
+        # optional shell features (Pirz): z-shifted copies, foot coords
+        zs = lambda d, *keys: dict(d, **{k: d[k] + s for k in keys if d.get(k) is not None})  # noqa: E731
+        self.apron = zs(prof["apron"], "z0", "z1") if "apron" in prof else None
+        self.window = zs(prof["inboard_window"], "z0", "z1") if "inboard_window" in prof else None
+        self.bolt = zs(prof["ankle_bolt"], "z") if "ankle_bolt" in prof else None
+        self.bplate = zs(prof["bottom_plate"], "z0", "z1") if "bottom_plate" in prof else None
+        self.bolts = [zs(b, "z") for b in prof.get("bottom_bolts", [])]
+        self.traps = [zs(t, "z0", "z1") for t in prof.get("nut_traps", [])]
+        self.braces = [dict(b, yz=[(y, z + s) for y, z in b["yz"]]) for b in prof.get("vertical_braces", [])]
+        self.t_panel = prof.get("panel_t", 3.0)
 
     def half_len(self, z):
-        return self.x0 - self.k * z
+        v = self.x0 - self.k * np.asarray(z, dtype=float)
+        if self.apron is not None:                  # below the shell bottom the apron's inner wall is vertical
+            v = np.where(np.asarray(z) < self.apron["z1"], np.minimum(v, self.apron["half_len"]), v)
+        return float(v) if np.ndim(v) == 0 else v
+
+    def brace_clear(self, x, half_w, y0, y1, clear=1.0):
+        """True when an x-band [x-half_w, x+half_w] spanning y0..y1 misses every vertical brace of the shell."""
+        for b in self.braces:
+            crosses = (y0 < b["y_inner"]) if b["side"] == "inboard" else (y1 > b["y_inner"])
+            if crosses and abs(x - b["x"]) < half_w + b["t"] / 2 + clear:
+                return False
+        return True
 
     def wall_y(self, z):
         zs, ys = zip(*self.wall)
@@ -85,13 +130,14 @@ class Shell:
 # ================================================================ layout solve
 def solve():
     L, H, R, F = P["layout"], P["hub"], P["roller"], P["frame"]
-    sh = Shell(P["shell_profiles"][L["shell"]], L["floor_clear"], L["wall_clear"])
+    sh = Shell(shell_profile(), OPT.get("floor_clear", L["floor_clear"]), L["wall_clear"])
     r_d = H["tyre_od"] / 2
     r_clear = max(r_d, H["cover_d"] / 2) + F["wheel_clear"]       # what the outboard plate and braces must avoid
+    dy = OPT.get("y_shift", 0.0)                                   # shell-specific nudge of the whole cartridge across
 
     # across-the-foot stack first (it does not depend on x)
     z_cov_top = r_d + H["cover_d"] / 2
-    y_body1 = sh.wall_y(z_cov_top) - sh.c
+    y_body1 = sh.wall_y(z_cov_top) - sh.c + dy
     y_body0 = y_body1 - H["body_w"]
     y_pi = y_body0 - H["shoulder_len"] - H["washer_t"]
     AP = F["axle_plate"]
@@ -105,6 +151,10 @@ def solve():
              ("cable riser", y_shaft_end - 21, y_shaft_end, 4.5))
 
     def trim_ok(x):
+        if sh.window is not None:           # Pirz: axle nut, shaft end and cable leave through the inboard wall's window
+            w = sh.window
+            return (all(x - hw - 2.5 >= w["x0"] and x + hw + 2.5 <= w["x1"] for _, _, _, hw in stubs)
+                    and r_d + H["cable_bend_len"] + 4.5 <= w["z1"] - 2)
         if sh.trim is None:
             return True
         return all(sh.trim_top(x - hw - 2.5, x + hw + 2.5, y0, min(y1, sh.inboard)) < r_d - hw - 2
@@ -112,6 +162,10 @@ def solve():
 
     def drive_ok(x):
         if not sh.circle_ok(x, r_d, r_d) or not trim_ok(x):
+            return False
+        # shell vertical braces (Pirz): the hub covers and the axle boss / plate must pass beside them
+        if not (sh.brace_clear(x, H["cover_d"] / 2, y_body0, y_body1)
+                and sh.brace_clear(x, max(F["boss_r"], AP["w"] / 2), y_shaft_end - 21, y_pi)):
             return False
         # outboard plate must keep material around each shell screw boss
         return all(math.hypot(x - s["x"], r_d - s["z"]) >= r_clear + sh.boss_r + 3 for s in sh.screws)
@@ -154,7 +208,8 @@ def solve():
         if roller_xs(x_d, od / 2, side):
             roller_max = od
 
-    y_po1 = sh.wall_y(F["plate_top_z"]) - sh.c                  # outboard plate outer face
+    zt_plate = min(F["plate_top_z"], sh.top - sh.c - 1)
+    y_po1 = sh.wall_y(zt_plate) - sh.c + dy                     # outboard plate outer face
     y_po0 = y_po1 - F["outboard_t"]
     return dict(sh=sh, x_d=x_d, z_d=r_d, r_d=r_d, r_clear=r_clear, x_r=x_r, z_r=z_r, r_r=r_r, side=side,
                 drive_x=(min(xs), max(xs)), roller_max=roller_max,
@@ -294,6 +349,76 @@ def build():
     px0, px1, pz0, pz1 = sh.pins
     ap_holes = [(xd + dx, zd + dz) for dx, dz in AP["holes"]]
 
+    def y_overlap(a0, a1, b0, b1):
+        return a1 > b0 and a0 < b1
+
+    # ---- shell-specific mounting (Pirz): ankle bolt through both plates, bolt tabs under the shell's bottom plate,
+    # tracks for the shell's vertical braces, corner notches around its nut traps. All sizes are ours (OPT).
+    PZ = OPT.get("pirz_mount", {})
+    tabs = {"in": [], "out": []}
+    for b in sh.bolts:
+        side = "in" if b["y"] < (y_pi0 + S["y_po1"]) / 2 else "out"
+        tz1 = b["z"] - PZ.get("tab_gap", 0.3)
+        tabs[side].append(dict(x=b["x"], y=b["y"], z0=tz1 - PZ.get("tab_t", 6.0), z1=tz1, d=b["d"]))
+    tab_r = PZ.get("tab_r", 9.0)
+    notches = []
+    for t in sh.traps:
+        sgn = 1 if t["x"] > 0 else -1
+        xa = t["x"] - sgn * (t["a"] / 2 + PZ.get("notch_margin", 2.0))
+        notches.append(dict(x0=min(xa, sgn * 400), x1=max(xa, sgn * 400), y0=t["y"] - t["a"] / 2 - 1,
+                            y1=t["y"] + t["a"] / 2 + 1, z0=sh.bplate["z0"] - 0.5 if sh.bplate else t["z0"] - 6,
+                            z1=1000.0))      # the trap comes down from above when the shell goes on: clear it all the way up
+    tracks = []
+    tc = PZ.get("track_clear", 0.6)
+    for b in sh.braces:
+        tracks.append(dict(x0=b["x"] - b["t"] / 2 - tc, x1=b["x"] + b["t"] / 2 + tc, side=b["side"],
+                           y=b["y_inner"] + (tc if b["side"] == "inboard" else -tc)))
+    ank = PZ.get("ankle", {})
+
+    def pirz_plate(part, y0, y1, side):
+        """Add the Pirz mounting features to one plate (y0..y1 = its faces)."""
+        notes_ = []
+        for t in tabs[side]:
+            ya, yb = (min(t["y"] - tab_r, y0), y0 + 0.01) if side == "in" else (y1 - 0.01, max(t["y"] + tab_r, y1))
+            tb = box(t["x"] - tab_r, t["x"] + tab_r, ya, yb, t["z0"], t["z1"])
+            tb = tb.cut(cq.Workplane("XY", origin=(t["x"], t["y"], t["z0"] - 1)).circle(PZ.get("bolt_clear_d", 6.8) / 2)
+                        .extrude(t["z1"] - t["z0"] + 2))
+            part = part.union(tb.intersect(xz_prism(outline, ya - 1, yb + 1)))
+        for n in notches:
+            if y_overlap(y0, y1, n["y0"], n["y1"]):
+                part = part.cut(box(n["x0"], n["x1"], y0 - 30, y1 + 30, n["z0"], n["z1"]))
+        for tr in tracks:
+            if tr["side"] == "inboard" and side == "in" and tr["y"] > y0:
+                part = part.cut(box(tr["x0"], tr["x1"], y0 - 30, tr["y"], zb - 1, zt + 1))
+                notes_.append(f"inboard plate: {tr['y'] - y0:.1f} mm deep track for the shell brace at x={(tr['x0'] + tr['x1']) / 2:.1f}")
+            if tr["side"] == "outboard" and side == "out" and tr["y"] < y1:
+                part = part.cut(box(tr["x0"], tr["x1"], tr["y"], y1 + 30, zb - 1, zt + 1))
+                notes_.append(f"outboard plate: {y1 - tr['y']:.1f} mm deep track for the shell brace at x={(tr['x0'] + tr['x1']) / 2:.1f}")
+        if sh.bolt is not None:
+            bx, bz = sh.bolt["x"], sh.bolt["z"]
+            part = part.cut(y_cyl(bx, bz, ank.get("shoulder_hole_d", 9.9) / 2, y0 - 30, y1 + 30))
+            if side == "out" and ank.get("nut_w"):
+                # square-nut pocket in the OUTER face: the nut clamps against the pocket floor, and the plate keeps
+                # one flat face (its tabs stand on the outer face, so nothing may stick out of the inner one)
+                w = ank["nut_w"]
+                part = part.cut(box(bx - w / 2, bx + w / 2, y1 - ank.get("nut_t", 7.0), y1 + 1, bz - w / 2, bz + w / 2))
+        return part, notes_
+
+    def pirz_keep():
+        k = [(t["x"], (t["z0"] + t["z1"]) / 2, tab_r + 6) for s_ in tabs.values() for t in s_]
+        if sh.bolt is not None:
+            k.append((sh.bolt["x"], sh.bolt["z"], ank.get("boss_r", 13.0) + 5))
+        cut = [tr for tr in tracks if (tr["side"] == "inboard" and tr["y"] > y_pi0)
+               or (tr["side"] == "outboard" and tr["y"] < S["y_po1"])]          # only where a track is really cut
+        k += [((tr["x0"] + tr["x1"]) / 2, z, 8) for tr in cut for z in np.arange(zb, zt, 15)]
+        return k
+
+    def cut_pins(part, y0, y1):
+        # leg pins / ankle keep-out: cut only where the plate actually crosses them (Pirz's ankle sits between the plates)
+        if y_overlap(y0, y1, *sh.pins_y):
+            part = part.cut(box(px0 - 0.4, px1 + 0.4, y0 - 1, y1 + 1, pz0 - 0.4, pz1 + 0.4))
+        return part
+
     # ---- inboard plate: carries the hub axle (dropout slot open downward), roller, pins, braces
     pin = xz_prism(outline, y_pi0, y_pi)
     pin = pin.union(y_cyl(xd, zd, F["boss_r"], y_boss0, y_pi0 + 0.01))
@@ -304,22 +429,24 @@ def build():
     pin = pin.cut(dropout(H["shaft_d"], H["shaft_flats"], xd, zd, zb - 1, y_boss0 - 1, y_pi + 1))
     for hx, hz in ap_holes:
         pin = pin.cut(y_cyl(hx, hz, F["m5_insert_d"] / 2, y_boss0 - 1, y_boss0 + F["m5_insert_depth"]))
-    pin = pin.cut(box(px0 - 0.4, px1 + 0.4, y_boss0 - 1, y_pi + 1, pz0 - 0.4, pz1 + 0.4))
+    pin = cut_pins(pin, y_boss0, y_pi)
     pin = pin.cut(y_cyl(S["x_r"], S["z_r"], 4.2, y_boss0 - 1, y_pi + 1))
     for sx, sz in brace_screws:
         pin = pin.cut(y_cyl(sx, sz, 2.25, y_boss0 - 1, y_pi + 1))
     keep = [(xd, zd, F["boss_r"] + 4), (S["x_r"], S["z_r"], 14), ((px0 + px1) / 2, (pz0 + pz1) / 2, 20)]
-    keep += [(sx, sz, 9) for sx, sz in brace_screws] + [(x, z, 8) for x, z in ap_holes]
+    keep += [(sx, sz, 9) for sx, sz in brace_screws] + [(x, z, 8) for x, z in ap_holes] + pirz_keep()
     if F["lighten"]:
         pin = lighten(pin, outline, keep + [(xd, zb, F["boss_r"] + 4)], y_boss0, y_pi)
         # nothing in the slot skirt column
+    pin, nn = pirz_plate(pin, y_pi0, y_pi, "in")
+    notes += nn
     parts["plate_inboard"] = pin
 
     # ---- outboard plate: arch around the wheel; roller bolt, pins, shell-screw bosses
     pout = xz_prism(outline, S["y_po0"], S["y_po1"])
     pout = pout.cut(y_cyl(xd, zd, S["r_clear"], S["y_po0"] - 1, S["y_po1"] + 1))
     pout = pout.cut(box(xd - S["r_clear"], xd + S["r_clear"], S["y_po0"] - 1, S["y_po1"] + 1, zb - 1, zd))
-    pout = pout.cut(box(px0 - 0.4, px1 + 0.4, S["y_po0"] - 1, S["y_po1"] + 1, pz0 - 0.4, pz1 + 0.4))
+    pout = cut_pins(pout, S["y_po0"], S["y_po1"])
     pout = pout.cut(y_cyl(S["x_r"], S["z_r"], 4.2, S["y_po0"] - 1, S["y_po1"] + 1))
     for sx, sz in brace_screws:
         pout = pout.cut(y_cyl(sx, sz, 2.25, S["y_po0"] - 1, S["y_po1"] + 1))
@@ -331,6 +458,8 @@ def build():
     if F["lighten"]:
         keep_o = keep + [(s["x"], s["z"], sh.boss_r + 4) for s in sh.screws]
         pout = lighten(pout, outline, keep_o, S["y_po0"], S["y_po1"], cut_circles=[(xd, zd, S["r_clear"])])
+    pout, nn = pirz_plate(pout, S["y_po0"], S["y_po1"], "out")
+    notes += nn
     parts["plate_outboard"] = pout
 
     # ---- roller spacers
@@ -369,13 +498,154 @@ def build():
     refs["leg_pins"] = box(px0, px1, sh.pins_y[0], sh.pins_y[1], pz0, pz1)
     if axle_plate is not None:
         refs["axle_plate_alu"] = axle_plate
+    if sh.bolt is not None:
+        y_w = sh.window["y"] if sh.window else sh.inboard
+        refs["ankle_bolt"] = y_cyl(sh.bolt["x"], sh.bolt["z"], sh.bolt["d"] / 2, y_w - 12, S["y_po1"] + 2)
+    for side, ts in tabs.items():
+        for i, t in enumerate(ts):
+            refs[f"shell_bolt_{side}{i}"] = (cq.Workplane("XY", origin=(t["x"], t["y"], t["z0"] - 4)).circle(t["d"] / 2)
+                                             .extrude(t["z1"] - t["z0"] + 4 + 20))
+
+    # ---- the shell's own inner parts (Pirz): for the interference check and the fit renders only, never exported
+    shell_refs = {}
+    for i, b in enumerate(sh.braces):
+        zz = [z for _, z in b["yz"]]
+        pts = [(b["y_inner"], min(zz))] + [tuple(p) for p in b["yz"]] + [(b["y_inner"], max(zz))]
+        pts = [p for j, p in enumerate(pts) if j == 0 or math.dist(p, pts[j - 1]) > 0.05]
+        shell_refs[f"shell_brace_{b['side']}_{i}"] = (cq.Workplane("YZ", origin=(b["x"] - b["t"] / 2, 0, 0))
+                                                      .polyline(pts).close().extrude(b["t"]))
+    for i, t in enumerate(sh.traps):
+        a = t["a"]
+        shell_refs[f"shell_nut_trap_{i}"] = box(t["x"] - a / 2, t["x"] + a / 2, t["y"] - a / 2, t["y"] + a / 2, t["z0"], t["z1"])
 
     rep = dict(S=S, braces=braces, notes=notes, outline=outline, zb=zb, zt=zt, y_pi0=y_pi0, y_boss0=y_boss0,
-               y_nut0=y_nut1 - H["nut_h"], y_shaft_end=y_shaft_end, roller_y=(ry0, ry1), ap2d=ap2d, boss_t=boss_t)
+               y_nut0=y_nut1 - H["nut_h"], y_shaft_end=y_shaft_end, roller_y=(ry0, ry1), ap2d=ap2d, boss_t=boss_t,
+               shell_refs=shell_refs, tabs=tabs)
     return parts, refs, rep
 
 
 # ================================================================ checks
+def footprint_y(shapes, z0, x_step=2.0):
+    """y extent per x station of everything above z0 (what a bottom plate coming down from above must clear)."""
+    import trimesh
+    rows = {}
+    big = box(-500, 500, -500, 500, z0, 1000)
+    for wp in shapes:
+        bb = wp.val().BoundingBox()
+        if bb.zmax <= z0:
+            continue
+        clip = wp.intersect(big)
+        try:
+            vs, tris = clip.val().tessellate(0.3, 0.3)
+        except Exception:
+            continue
+        v = np.array([(p.x, p.y, p.z) for p in vs])
+        if not len(v):
+            continue
+        m = trimesh.Trimesh(v, np.array(tris))
+        # sample the triangle edges densely so long faces still mark every x station they span
+        pts = m.sample(20000) if m.area > 0 else v
+        pts = np.vstack([pts, v])
+        for xi, yv in zip(np.round(pts[:, 0] / x_step).astype(int), pts[:, 1]):
+            lo, hi = rows.get(xi, (1e9, -1e9))
+            rows[xi] = (min(lo, yv), max(hi, yv))
+    return {k * x_step: v for k, v in sorted(rows.items())}
+
+
+def pirz_checks(parts, refs, rep, item):
+    """Fit checks that only apply to shells with a bottom plate, window, ankle bolt and vertical braces (Pirz)."""
+    S = rep["S"]
+    sh = S["sh"]
+    H, F = P["hub"], P["frame"]
+    info = []
+    if sh.window is not None:
+        w = sh.window
+        rc = H["nut_af"] / math.cos(math.radians(30)) / 2
+        xd, zd = S["x_d"], S["z_d"]
+        lo = xd - max(rc, F["boss_r"]) - w["x0"]
+        hi = w["x1"] - (xd + max(rc, F["boss_r"]))
+        item(min(lo, hi) >= 2.0, f"axle nut / boss / cable at x={xd:.1f} inside the inboard window x {w['x0']:.1f}..{w['x1']:.1f}: "
+                                 f"{min(lo, hi):.1f} mm to its ends")
+        ztop = zd + H["cable_bend_len"] + 4.5
+        item(ztop <= w["z1"] - 2, f"cable riser top z={ztop:.1f} under the window top z={w['z1']:.1f}")
+        item(zd - rc >= w["z0"], f"axle nut bottom z={zd - rc:.1f} above the window bottom (shell bottom) z={w['z0']:.1f}")
+    if sh.bolt is not None:
+        bz, br = sh.bolt["z"], P.get("shell_options", {}).get(SHELL, {}).get("pirz_mount", {}).get("ankle", {}).get("shoulder_hole_d", 9.9) / 2
+        above = rep["zt"] - (bz + br)
+        item(above >= 5.0, f"ankle bolt hole (z={bz:.1f}) has {above:.1f} mm of plate above it (plate top {rep['zt']:.1f})")
+        hl = sh.half_len(bz) - (sh.c + 1)
+        item(abs(sh.bolt["x"]) + br + 5 <= hl, f"ankle bolt hole inside the plate outline at x={sh.bolt['x']:.1f}")
+    for side, ts in rep.get("tabs", {}).items():
+        pl = parts["plate_inboard" if side == "in" else "plate_outboard"]
+        for t in ts:
+            probe = box(t["x"] - 3, t["x"] + 3, t["y"] - 8, t["y"] + 8, t["z0"] + 1, t["z1"] - 1)
+            v = pl.intersect(probe).val().Volume()
+            item(v > 100, f"shell bolt tab ({t['x']:.1f}, {t['y']:.1f}) under the bottom plate at z={t['z1']:.1f}: "
+                          f"{'present' if v > 100 else 'MISSING'}")
+            item(t["z0"] - 5 > 0, f"bolt head under tab ({t['x']:.1f}) at z~{t['z0'] - 5:.1f} above the floor")
+    if sh.apron is not None:
+        a = sh.apron
+        below = [wp for n, wp in parts.items()]
+        worst = -1e9
+        for wp in below:
+            clip = wp.intersect(box(-500, 500, -500, 500, -10, a["z1"] - 0.01))
+            try:
+                bb = clip.val().BoundingBox()
+            except Exception:
+                continue
+            if bb.xlen <= 0:
+                continue
+            worst = max(worst, max(abs(bb.xmin), abs(bb.xmax)) - a["half_len"], a["y0"] - bb.ymin, bb.ymax - a["y1"])
+        item(worst <= -1.0, f"parts below the shell bottom stay inside the apron (worst {worst:.1f} mm from its inner wall)")
+    if sh.bplate is not None:
+        bp = sh.bplate
+        shapes = [wp for n, wp in {**parts, **refs}.items() if n not in ("leg_pins", "ankle_bolt") and not n.startswith("shell_bolt")]
+        fp = footprint_y(shapes, bp["z0"])
+        o0, o1 = bp["opening_y"]
+        need_in = {x: v[0] for x, v in fp.items() if v[0] < o0 + 1.0}
+        need_out = {x: v[1] for x, v in fp.items() if v[1] > o1 - 1.0}
+
+        def ranges(d):
+            xs = sorted(d)
+            out, cur = [], None
+            for x in xs:
+                if cur and x - cur[1] <= 2.5:
+                    cur[1] = x
+                    cur[2] = min(cur[2], d[x]) if d is need_in else max(cur[2], d[x])
+                else:
+                    if cur:
+                        out.append(cur)
+                    cur = [x, x, d[x]]
+            if cur:
+                out.append(cur)
+            return out
+
+        cut_in = ranges(need_in)
+        cut_out = ranges(need_out)
+        rep["bottom_plate_cut"] = dict(opening=[o0, o1], inboard=cut_in, outboard=cut_out, footprint=fp)
+        for x0, x1, y in cut_in:
+            info.append(f"INFO bottom plate: widen the drive opening INBOARD to y={y - 1.5:.1f} (was {o0:.1f}, "
+                        f"{o0 - y + 1.5:.1f} mm) for x {x0 - 2:.0f}..{x1 + 2:.0f}")
+        for x0, x1, y in cut_out:
+            info.append(f"INFO bottom plate: widen the drive opening OUTBOARD to y={y + 1.5:.1f} (was {o1:.1f}, "
+                        f"{y + 1.5 - o1:.1f} mm) for x {x0 - 2:.0f}..{x1 + 2:.0f}")
+        # what is left of the plate where it is trimmed, and the nut traps must still sit on plate material
+        for x0, x1, y in cut_in:
+            item(y - 1.5 - bp["y0"] >= 15, f"bottom plate keeps {y - 1.5 - bp['y0']:.1f} mm of rim inboard at x {x0:.0f}..{x1:.0f}")
+        for x0, x1, y in cut_out:
+            item(bp["y1"] - (y + 1.5) >= 15, f"bottom plate keeps {bp['y1'] - (y + 1.5):.1f} mm of rim outboard at x {x0:.0f}..{x1:.0f}")
+        for t in sh.traps:
+            a = t["a"]
+            hit = [x for x, (lo, hi) in fp.items() if abs(x - t["x"]) <= a / 2 + 1 and lo - 1 < t["y"] + a / 2 and hi + 1 > t["y"] - a / 2]
+            item(not hit, f"nut trap ({t['x']:.1f}, {t['y']:.1f}) clear of the cartridge footprint when the shell goes on")
+    for b in sh.braces:
+        plate_face = rep["y_pi0"] if b["side"] == "inboard" else S["y_po1"]
+        gap = plate_face - b["y_inner"] if b["side"] == "inboard" else b["y_inner"] - plate_face
+        info.append(f"INFO {b['side']} shell brace at x={b['x']:.1f}: inner edge y={b['y_inner']:.1f}, "
+                    f"{'gap' if gap >= 0 else 'track'} {abs(gap):.1f} mm to the {b['side']} plate face")
+    return info
+
+
 def check(parts, refs, rep):
     S, H, R, F = rep["S"], P["hub"], P["roller"], P["frame"]
     sh = S["sh"]
@@ -411,27 +681,37 @@ def check(parts, refs, rep):
         item(S["y_po1"] <= sh.wall_y(z) - sh.c + 1e-6, f"outboard plate y={S['y_po1']:.1f} vs wall {sh.wall_y(z):.1f} at z={z}")
     item(sh.bottom <= 25.4, f"shell floor clearance {sh.bottom} mm (limit 25.4)")
     item(2 * S["r_d"] <= sh.top - sh.c, f"wheel top z={2 * S['r_d']:.1f} under shell inside top {sh.top:.1f}")
+    px0, px1, pz0, pz1 = sh.pins
+    if sh.window is not None:
+        item(2 * S["r_d"] + sh.c <= pz0 or abs(S["x_d"]) - S["r_d"] >= px1,
+             f"wheel top z={2 * S['r_d']:.1f} {pz0 - 2 * S['r_d']:.1f} mm under the ankle channel floor z={pz0:.1f}")
     for s in sh.screws:
         d = math.hypot(S["x_d"] - s["x"], S["z_d"] - s["z"])
         item(d >= S["r_clear"] + sh.boss_r, f"shell screw boss ({s['x']}, {s['z']}) {d - S['r_clear'] - sh.boss_r:.1f} mm clear of wheel")
+    lines += pirz_checks(parts, refs, rep, item)
     allp = {**parts, **refs}
     names = list(allp)
     clashes = 0
     allowed = {frozenset(p) for p in [("leg_pins", "plate_inboard"),
                                       ("leg_pins", "plate_outboard"), ("axle_nut", "hub_motor"),
-                                      ("cable_exit", "hub_motor")]}
-    for i, a in enumerate(names):
-        for b in names[i + 1:]:
-            if frozenset((a, b)) in allowed:
-                continue
-            ba, bb = allp[a].val().BoundingBox(), allp[b].val().BoundingBox()
-            if (ba.xmax < bb.xmin or bb.xmax < ba.xmin or ba.ymax < bb.ymin or bb.ymax < ba.ymin
-                    or ba.zmax < bb.zmin or bb.zmax < ba.zmin):
-                continue
-            v = allp[a].intersect(allp[b]).val().Volume()
-            if v > 1.0:
-                clashes += 1
-                item(False, f"interference {a} x {b}: {v:.0f} mm3")
+                                      ("cable_exit", "hub_motor"), ("ankle_bolt", "plate_inboard"),
+                                      ("ankle_bolt", "plate_outboard"), ("ankle_bolt", "leg_pins")]}
+    allowed |= {frozenset((n, p)) for n in refs if n.startswith("shell_bolt_") for p in ("plate_inboard", "plate_outboard")}
+    shell_refs = rep.get("shell_refs", {})
+    pairs = [(a, b) for i, a in enumerate(names) for b in names[i + 1:]]
+    pairs += [(a, b) for a in shell_refs for b in names if not b.startswith("shell_bolt_") and b != "leg_pins"]
+    allp = {**allp, **shell_refs}
+    for a, b in pairs:
+        if frozenset((a, b)) in allowed:
+            continue
+        ba, bb = allp[a].val().BoundingBox(), allp[b].val().BoundingBox()
+        if (ba.xmax < bb.xmin or bb.xmax < ba.xmin or ba.ymax < bb.ymin or bb.ymax < ba.ymin
+                or ba.zmax < bb.zmin or bb.zmax < ba.zmin):
+            continue
+        v = allp[a].intersect(allp[b]).val().Volume()
+        if v > 1.0:
+            clashes += 1
+            item(False, f"interference {a} x {b}: {v:.0f} mm3")
     item(clashes == 0, f"part-to-part interference: {clashes} clashes across {len(names)} parts")
     v = H["rated_rpm"] * math.pi * H["tyre_od"] / 60000
     lines.append(f"INFO drive x allowed {S['drive_x'][0]:.1f}..{S['drive_x'][1]:.1f}; roller up to {S['roller_max']} mm fits")
@@ -447,9 +727,8 @@ PRINTED = ["plate_inboard", "plate_outboard", "brace_top_drive", "brace_top_roll
 
 def export(parts, refs, rep):
     import trimesh
-    for d in ("step", "print/R", "print/L", "cut", "docs/img"):
-        (ROOT / d).mkdir(parents=True, exist_ok=True)
-    OUT.mkdir(parents=True, exist_ok=True)
+    for d in (STEP_DIR, PRINT_DIR / "R", PRINT_DIR / "L", ROOT / "cut", IMG_DIR, OUT):
+        d.mkdir(parents=True, exist_ok=True)
     asm = cq.Assembly(name="foot_drive_R")
     cols = {"plate": (0.86, 0.86, 0.9), "brace": (0.55, 0.6, 0.72), "spacer": (0.55, 0.6, 0.72), "hub": (0.18, 0.18, 0.2),
             "roller": (0.2, 0.35, 0.8), "leg": (0.95, 0.55, 0.1), "nut": (0.7, 0.7, 0.72), "cable": (0.1, 0.1, 0.1),
@@ -457,12 +736,24 @@ def export(parts, refs, rep):
     for name, wp in {**parts, **refs}.items():
         col = next((c for k, c in cols.items() if k in name), (0.7, 0.7, 0.7))
         asm.add(wp, name=name, color=cq.Color(*col))
-    asm.export(str(ROOT / "step" / "foot_drive_R_assembly.step"))
+    # a shell variant's assembly carries the shell's keep-outs (its geometry): keep it out of git
+    asm.export(str((OUT if VARIANT else STEP_DIR) / "foot_drive_R_assembly.step"))
+    rep["same_as_base"], rep["differs"] = [], []
     for name, wp in parts.items():
-        cq.exporters.export(wp, str(ROOT / "step" / f"{name}.step"))
         tmp = OUT / f"{name}.stl"
         cq.exporters.export(wp, str(tmp), tolerance=0.02, angularTolerance=0.1)
         m = trimesh.load(tmp)
+        if VARIANT:
+            # a part identical to the base (Baddley) build is not duplicated: the same print fits both shells
+            base = ROOT / "print" / "R" / f"{name}_R.stl"
+            same = False
+            if base.exists():
+                mb = trimesh.load(base)
+                same = (abs(mb.volume - m.volume) < 0.002 * m.volume
+                        and np.allclose(sorted(mb.extents), sorted(m.extents), atol=0.2))
+            rep["same_as_base" if same else "differs"].append(name)
+        if not VARIANT or name in rep["differs"]:
+            cq.exporters.export(wp, str(STEP_DIR / f"{name}.step"))
         for side in ("R", "L"):
             mm = m.copy()
             if side == "L":
@@ -481,9 +772,12 @@ def export(parts, refs, rep):
                 elif ax == 1:
                     mm.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
             mm.apply_translation(-mm.bounds[0])
-            mm.export(ROOT / "print" / side / f"{name}_{side}.stl")
+            if not VARIANT or name in rep["differs"]:
+                mm.export(PRINT_DIR / side / f"{name}_{side}.stl")
+            else:
+                mm.export(OUT / f"{name}_{side}.stl")            # same as the base part: compared, not committed
         tmp.unlink()
-    cq.exporters.exportDXF(rep["ap2d"].faces("<Z"), str(ROOT / "cut" / "axle_plate.dxf"))
+    cq.exporters.exportDXF(rep["ap2d"].faces("<Z"), str((OUT if VARIANT else ROOT / "cut") / "axle_plate.dxf"))
 
 
 # ================================================================ render
@@ -499,7 +793,26 @@ def views_png(rep):
     ax = axs[0]
     zz = np.linspace(sh.bottom, sh.top, 50)
     ax.plot(sh.half_len(zz), zz, "k-", lw=2)
-    ax.plot(-sh.half_len(zz), zz, "k-", lw=2, label="shell inside (Baddley MK3)")
+    ax.plot(-sh.half_len(zz), zz, "k-", lw=2, label="shell inside (" + {"baddley": "Baddley MK3", "pirz": "Pirz"}.get(SHELL, SHELL) + ")")
+    if sh.bplate is not None:
+        bp = sh.bplate
+        ax.add_patch(Rectangle((bp["x0"], bp["z0"]), bp["x1"] - bp["x0"], bp["z1"] - bp["z0"], fc="none", ec="k", hatch="///", lw=0.8, label="shell bottom plate"))
+        for b in sh.braces[:2]:
+            zz_ = [z for _, z in b["yz"]]
+            ax.add_patch(Rectangle((b["x"] - b["t"] / 2, min(zz_)), b["t"], max(zz_) - min(zz_), fc="purple", alpha=0.5,
+                                   label="shell vertical braces" if b is sh.braces[0] else None))
+        for b in sh.braces[2:]:
+            zz_ = [z for _, z in b["yz"]]
+            ax.add_patch(Rectangle((b["x"] - b["t"] / 2, min(zz_)), b["t"], max(zz_) - min(zz_), fc="purple", alpha=0.5))
+        a = sh.apron
+        ax.plot([-a["half_len"], -a["half_len"], a["half_len"], a["half_len"]], [a["z1"], a["z0"], a["z0"], a["z1"]], "k:", lw=1, label="apron inside")
+        w = sh.window
+        ax.add_patch(Rectangle((w["x0"], w["z0"]), w["x1"] - w["x0"], w["z1"] - w["z0"], fc="none", ec="teal", ls="--", label="inboard wall window"))
+    if sh.bolt is not None:
+        ax.add_patch(Circle((sh.bolt["x"], sh.bolt["z"]), sh.bolt["d"] / 2, fc="red", label="ankle bolt"))
+    for side, ts in rep.get("tabs", {}).items():
+        for t in ts:
+            ax.add_patch(Rectangle((t["x"] - 9, t["z0"]), 18, t["z1"] - t["z0"], fc="darkgreen", label="bolt tab" if t is rep["tabs"]["in"][0] else None))
     ax.plot([-sh.half_len(sh.top), sh.half_len(sh.top)], [sh.top] * 2, "k-", lw=2)
     ax.plot([-sh.half_len(sh.bottom), sh.half_len(sh.bottom)], [sh.bottom] * 2, "k--", lw=1)
     ax.axhline(0, color="saddlebrown", lw=2)
@@ -536,11 +849,24 @@ def views_png(rep):
     ax.set_aspect("equal")
     ax.set_xlim(-50, 125)
     ax.set_ylim(-8, 185)
+    if sh.bplate is not None:
+        bp = sh.bplate
+        ax.add_patch(Rectangle((bp["y0"], bp["z0"]), bp["opening_y"][0] - bp["y0"], bp["z1"] - bp["z0"], fc="none", ec="k", hatch="///"))
+        ax.add_patch(Rectangle((bp["opening_y"][1], bp["z0"]), bp["y1"] - bp["opening_y"][1], bp["z1"] - bp["z0"], fc="none", ec="k", hatch="///"))
+        for b in sh.braces:
+            ax.add_patch(MPoly([(b["y_inner"], b["yz"][0][1])] + [tuple(p) for p in b["yz"]] + [(b["y_inner"], b["yz"][-1][1])],
+                               closed=True, fc="purple", alpha=0.25))
+        ax.plot([sh.window["y"]] * 2, [sh.window["z1"], sh.top], "k-", lw=2)
+        lp = sh.pins_y
+        ax.add_patch(Rectangle((lp[0], sh.pins[2]), lp[1] - lp[0], sh.pins[3] - sh.pins[2], fc="orange", alpha=0.6, label="ankle channel"))
+        if sh.bolt is not None:
+            ax.plot([sh.window["y"] - 10, S["y_po1"] + 2], [sh.bolt["z"]] * 2, "r-", lw=3, label="ankle bolt")
+        ax.set_xlim(-70, 140)
     ax.set_title("End view at the drive axle (outboard ->)")
     ax.legend(loc="upper left", fontsize=7.5)
     ax.grid(alpha=0.3)
     fig.tight_layout()
-    out = ROOT / "docs" / "img" / "views.png"
+    out = IMG_DIR / "views.png"
     fig.savefig(out, dpi=110)
     plt.close(fig)
 
@@ -610,10 +936,83 @@ def renders(parts, refs, rep):
         fx = tmpdir / f"{name}_x.stl"
         cq.exporters.export(wp.translate((0, dy, 0)), str(fx), tolerance=0.2, angularTolerance=0.2)
         items_x.append((fx, col, 1.0))
-    img = ROOT / "docs" / "img"
-    vtk_render(items, img / "iso_inboard.png", cam=(-420, -620, 380), focal=(0, 40, 80), title="Right foot cartridge, inboard side")
-    vtk_render(items, img / "iso_outboard.png", cam=(420, 760, 360), focal=(0, 40, 80), title="Right foot cartridge, outboard side")
-    vtk_render(items_x, img / "exploded.png", cam=(-560, -700, 420), focal=(0, 20, 80), title="Exploded (right foot)")
+    img = IMG_DIR
+    tag = f" ({SHELL} variant)" if VARIANT else ""
+    vtk_render(items, img / "iso_inboard.png", cam=(-420, -620, 380), focal=(0, 40, 80), title="Right foot cartridge, inboard side" + tag)
+    vtk_render(items, img / "iso_outboard.png", cam=(420, 760, 360), focal=(0, 40, 80), title="Right foot cartridge, outboard side" + tag)
+    vtk_render(items_x, img / "exploded.png", cam=(-560, -700, 420), focal=(0, 20, 80), title="Exploded (right foot)" + tag)
+    if not VARIANT:
+        return
+    # fit renders: the cartridge inside the shell (shell shown see-through, and cut open at the drive axle)
+    shell = shell_render_solids(rep)
+    s_items, s_cut = [], []
+    xcut = rep["S"]["x_d"]
+    for name, wp in shell.items():
+        col = (0.55, 0.2, 0.6) if "brace" in name else ((0.9, 0.75, 0.2) if "trap" in name else (0.95, 0.95, 0.97))
+        op = 0.85 if ("brace" in name or "trap" in name) else 0.28
+        f = tmpdir / f"{name}.stl"
+        cq.exporters.export(wp, str(f), tolerance=0.3, angularTolerance=0.3)
+        s_items.append((f, col, op))
+        fc = tmpdir / f"{name}_cut.stl"
+        try:
+            cut = wp.intersect(box(xcut, 500, -500, 500, -100, 500))
+            if cut.val().Volume() > 1:
+                cq.exporters.export(cut, str(fc), tolerance=0.3, angularTolerance=0.3)
+                s_cut.append((fc, col, 1.0 if op > 0.5 else 0.9))
+        except Exception:
+            pass
+    vtk_render(items + s_items, img / "fit_iso_outboard.png", cam=(520, 820, 520), focal=(0, 40, 90),
+               title="Cartridge in the Pirz shell (shell see-through)")
+    vtk_render(items + s_items, img / "fit_iso_inboard.png", cam=(-520, -760, 300), focal=(0, 40, 90),
+               title="Cartridge in the Pirz shell, inboard side (window)")
+    vtk_render(items + s_cut, img / "fit_section.png", cam=(-900, 40, 120), focal=(0, 40, 90),
+               title=f"Section at the drive axle x={xcut:.0f}, looking forward")
+    vtk_render(items + s_items, img / "fit_side.png", cam=(0, -1100, 100), focal=(0, 40, 90),
+               title="Side view from inboard (shell see-through)")
+
+
+def shell_render_solids(rep):
+    """A simplified Pirz shell built from the local profile, for the fit renders only (never exported to git)."""
+    S = rep["S"]
+    sh = S["sh"]
+    T = sh.t_panel
+    z0 = sh.apron["z1"]
+    top = sh.top
+    yi = sh.inboard
+    sec_in = [(yi, z0), (sh.wall_y(z0), z0), (sh.wall_y(top), top), (yi, top)]
+    ko = (sh.wall_y(z0) - sh.wall_y(top)) / (top - z0)
+    to = T * math.sqrt(1 + ko * ko)
+    sec_out = [(yi - T, z0), (sh.wall_y(z0) + to, z0), (sh.wall_y(top + T) + to, top + T), (yi - T, top + T)]
+    te = T * math.sqrt(1 + sh.k * sh.k)
+    end_in = [(-sh.half_len(z0), z0), (sh.half_len(z0), z0), (sh.half_len(top), top), (-sh.half_len(top), top)]
+    end_out = [(-sh.half_len(z0) - te, z0), (sh.half_len(z0) + te, z0), (sh.half_len(top + T) + te, top + T),
+               (-sh.half_len(top + T) - te, top + T)]
+
+    def vol(sec, end):
+        a = cq.Workplane("YZ", origin=(-400, 0, 0)).polyline(sec).close().extrude(800)
+        return a.intersect(xz_prism(end, -400, 400))
+
+    shell = vol(sec_out, end_out).cut(vol(sec_in, end_in))
+    y0, y1 = sh.pins_y
+    shell = shell.cut(box(-400, 400, y0, y1, top - 1, top + T + 1))                       # ankle channel
+    w = sh.window
+    shell = shell.cut(box(w["x0"], w["x1"], yi - T - 1, yi + 1, z0 - 1, w["z1"]))         # inboard window
+    if sh.bolt is not None:
+        shell = shell.cut(y_cyl(sh.bolt["x"], sh.bolt["z"], sh.bolt.get("hole_in", 19.05) / 2, yi - T - 1, yi + 1))
+    a = sh.apron
+    apron = box(-a["half_len"] - a["wall"], a["half_len"] + a["wall"], a["y0"] - a["wall"], a["y1"] + a["wall"], a["z0"], a["z1"])
+    apron = apron.cut(box(-a["half_len"], a["half_len"], a["y0"], a["y1"], a["z0"] - 1, a["z1"] + 1))
+    bp = sh.bplate
+    plate = box(bp["x0"], bp["x1"], bp["y0"], bp["y1"], bp["z0"], bp["z1"])
+    plate = plate.cut(box(bp["x0"] + 4.8, bp["x1"] - 4.8, bp["opening_y"][0], bp["opening_y"][1], bp["z0"] - 1, bp["z1"] + 1))
+    cut = rep.get("bottom_plate_cut", {})
+    for xa, xb, yv in cut.get("inboard", []):
+        plate = plate.cut(box(xa - 2, xb + 2, yv - 1.5, bp["opening_y"][0] + 1, bp["z0"] - 1, bp["z1"] + 1))
+    for xa, xb, yv in cut.get("outboard", []):
+        plate = plate.cut(box(xa - 2, xb + 2, bp["opening_y"][1] - 1, yv + 1.5, bp["z0"] - 1, bp["z1"] + 1))
+    out = {"shell_panels": shell, "shell_apron": apron, "shell_bottom_plate": plate}
+    out.update(rep.get("shell_refs", {}))
+    return out
 
 
 # ================================================================ BOM / report
@@ -638,7 +1037,11 @@ def main():
     S = rep["S"]
     rows = part_table(parts)
     md = ["# Foot drive build report", "",
-          f"Hub {P['hub']['model']}; shell {P['layout']['shell']}; floor clearance {S['sh'].bottom} mm.", "",
+          f"Hub {P['hub']['model']}; shell {SHELL}; floor clearance {S['sh'].bottom} mm.", "",
+          *([f"- Parts that differ from the Baddley build (written to print/{VARIANT}/, step/{VARIANT}/): "
+             f"{', '.join(rep.get('differs', [])) or 'none'}",
+             f"- Parts identical to the Baddley build (print those): {', '.join(rep.get('same_as_base', [])) or 'none'}"]
+            if VARIANT else []),
           f"- Drive axle x={S['x_d']:.1f} z={S['z_d']:.1f}; roller axle x={S['x_r']:.1f} z={S['z_r']:.1f}",
           f"- Inboard plate y {rep['y_pi0']:.1f}..{S['y_pi']:.1f} (boss to {rep['y_boss0']:.1f}); outboard plate y "
           f"{S['y_po0']:.1f}..{S['y_po1']:.1f}; hub body y {S['y_body0']:.1f}..{S['y_body1']:.1f}",

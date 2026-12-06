@@ -38,6 +38,23 @@ When you order the motors, ask ZLTECH for:
 
 The M4 screws that hold the shell are a guess at M4 × 12. Confirm the length against your shell's wall thickness.
 
+### Frank Pirz shells instead (both feet)
+
+The Pirz cartridge has 3 braces and no shell screw bosses, and it bolts to the shell's own nut traps. Change the
+hardware above as follows (see [Fitting a Frank Pirz shell](docs/BUILD_GUIDE.md#fitting-a-frank-pirz-shell)):
+
+| Item | Qty | Instead of | Where |
+|---|---|---|---|
+| M4 heat-set inserts | 24 | 36 | as item 7 |
+| M4 × 16 screws | 12 | 16 | as item 9 |
+| M4 × 12 screws | 12 | 20 | as item 10 |
+| 1/4-20 button-head bolts, about 3/4 in (VERIFY the length against the nut traps) | 8 | the 4 shell screws | [Search](https://www.amazon.com/s?k=1%2F4-20+x+3%2F4+button+head+socket+cap+screw) |
+| 5/16-18 square nut, 9/16 in across (VERIFY against your ankle shoulder bolt's thread) | 2 | (new) | [Search](https://www.amazon.com/s?k=5%2F16-18+square+nut) |
+| M8 × 75 hex bolt (a 90 mm bolt reaches the shell's apron) | 2 | M8 × 90 in item 5 | [Search](https://www.amazon.com/s?k=M8+x+75mm+hex+bolt) |
+
+The 3/8 in ankle shoulder bolt is part of Pirz's leg and shell build. The printed parts come from `print/pirz/`:
+plates 318 × 149 mm, braces 42 × 24 × 12 mm, spacers 14 dia × 9 mm.
+
 ## Printed parts
 
 You need one set per foot: right parts in `print/R/` and left parts in `print/L/`. Print settings are in

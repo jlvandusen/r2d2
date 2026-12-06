@@ -102,7 +102,7 @@ footer{color:var(--mute);font-size:14px}
 </header>
 
 <nav class="toc" aria-label="Sections"><div class="scroll">
-<a href="#overview">Overview</a><a href="#tools">Tools</a><a href="#verify">Verify</a><a href="#order">Order (BOM)</a><a href="#print">Print</a><a href="#inserts">Inserts</a><a href="#assemble">Assemble</a><a href="#fit-shell">Fit the shell</a><a href="#wiring">Wiring</a><a href="#bench">Bench test</a><a href="#shadow">SHADOW</a><a href="#trouble">Troubleshooting</a><a href="#open">Open items</a><a href="#change">Change the design</a>
+<a href="#overview">Overview</a><a href="#tools">Tools</a><a href="#verify">Verify</a><a href="#order">Order (BOM)</a><a href="#print">Print</a><a href="#inserts">Inserts</a><a href="#assemble">Assemble</a><a href="#fit-shell">Fit the shell</a><a href="#fit-pirz">Pirz shell</a><a href="#wiring">Wiring</a><a href="#bench">Bench test</a><a href="#shadow">SHADOW</a><a href="#trouble">Troubleshooting</a><a href="#open">Open items</a><a href="#change">Change the design</a>
 </div></nav>
 
 <section class="band" id="overview"><div class="wrap">
@@ -266,6 +266,96 @@ footer{color:var(--mute);font-size:14px}
 <p style="font-size:14px;color:var(--mute)">Section through the axle, seen from the front; inboard on the left. y is measured outboard from the frame datum; values in mm from the solved layout.</p>
 </div></section>
 
+<section class="band" id="fit-pirz"><div class="wrap">
+<h2>Fitting a Frank Pirz shell instead</h2>
+<p>The same motor, roller and aluminium axle plate also fit Frank Pirz's (Media Conversions) outer-foot shell. The plates and braces are a separate set, in <code>print/pirz/R</code>, <code>print/pirz/L</code> and <code>step/pirz/</code>. The numbers come from Pirz's 1:1 AutoCAD drawings, read by our extractor. <b>Nobody has fitted this to a real Pirz shell yet.</b></p>
+<div class="grid2">
+<div>
+<h3>How it mounts</h3>
+<p>Pirz's shell has a styrene bottom plate with four corner 1/4-20 nut traps, and an ankle pivot (a 3/8 in shoulder bolt) through the inboard wall. The cartridge uses both. The shell slides down over the cartridge, then:</p>
+<ul>
+<li>Four 1/4-20 bolts go up through printed tabs on the plates into Pirz's own corner nut traps.</li>
+<li>The ankle shoulder bolt goes through the inboard wall, the inboard plate, the leg's ankle in the channel, and the outboard plate, into a square nut in a pocket in the outboard plate's outer face.</li>
+</ul>
+<p>There are no shell screw bosses. The axle nut and cable come out through the inboard-wall window.</p>
+<h3>Build the Pirz files</h3>
+<p>Pirz's files are not in this repo. Point the extractor at your own copy of his <code>mc.foot.drive.and.shell.zip</code>. It writes the local, gitignored <code>params/pirz_frame.json</code>. Then build the variant:</p>
+<pre><code>.venv\Scripts\python.exe -I tools\extract_pirz.py "&lt;path to&gt;\mc.foot.drive.and.shell.zip"
+.venv\Scripts\python.exe cad\build.py --shell pirz</code></pre>
+<p>Only the parts that differ from the Baddley set go to <code>print/pirz/</code> and <code>step/pirz/</code>. The assembly STEP, report and fit renders go to the gitignored <code>artifacts/foot_drive_pirz/</code>, because they contain Pirz's shell. Shell-specific sizes are in <code>shell_options.pirz</code>.</p>
+</div>
+<div>
+<h3>Parts for a Pirz foot</h3>
+<div class="scroll"><table><thead><tr><th>Part</th><th class="n">Per foot</th><th>Notes</th></tr></thead><tbody>
+<tr><td><code>plate_inboard_R/L</code></td><td class="n">1</td><td>318 × 149 mm, 10 mm plate, two bolt tabs</td></tr>
+<tr><td><code>plate_outboard_R/L</code></td><td class="n">1</td><td>10 mm thick (not 7) for the ankle nut pocket; two bolt tabs</td></tr>
+<tr><td><code>brace_top_roller</code>, <code>brace_end_drive</code>, <code>brace_top_mid</code></td><td class="n">1 each</td><td>42 mm long. Only <b>3 braces</b>: the ankle channel leaves no room for <code>brace_top_drive</code>; the ankle bolt ties the plate tops there instead.</td></tr>
+<tr><td><code>roller_spacer_in/out</code></td><td class="n">1 each</td><td>9 mm long</td></tr>
+<tr><td><code>cut/axle_plate.dxf</code></td><td class="n">1</td><td>Same as the Baddley build</td></tr>
+</tbody></table></div>
+<p>All seven printed parts differ from the Baddley set, so print only from <code>print/pirz/</code>. The plates are 318 mm long: Ender-5 Max only. Lay them flat as exported, tabs and boss up.</p>
+<div class="note"><b>Hardware changes per foot:</b> 12 M4 inserts (no shell bosses), 6 M4 × 16 and 6 M4 × 12 screws, 4 × 1/4-20 button-head bolts about 3/4 in long, one 5/16-18 square nut (9/16 in) for the ankle bolt, and an M8 × 75 roller bolt instead of M8 × 90 (a 90 mm bolt reaches the shell's apron).</div>
+</div>
+</div>
+<div class="warn"><h3>Cut the shell's bottom plate first</h3><p>The drive opening in Pirz's bottom plate is sized for his own drive and must be widened for the hub motor. x is measured along the foot from the middle of the shell, y outboard from the inboard wall's inner face. The nut traps are not touched.</p>
+<div class="scroll"><table><thead><tr><th>Edge</th><th>Cut to</th><th>Over</th><th class="n">Rim left</th></tr></thead><tbody>
+<tr><td>Inboard</td><td>43 mm further inboard (y = −27.2)</td><td>x −30 to +30 mm</td><td class="n">26.6 mm</td></tr>
+<tr><td>Outboard</td><td>18.3 mm further outboard (y = 99.5)</td><td>x −68 to +68 mm</td><td class="n">21.8 mm (1.7 mm clear of the brace slots)</td></tr>
+</tbody></table></div></div>
+<div class="grid2">
+<div>
+<h3>Assemble into the shell</h3>
+<ol>
+<li>Build the cartridge as above, with three braces and the Pirz plates.</li>
+<li>Lower the shell over the cartridge. The ankle channel sits between the two plate tops.</li>
+<li>Fit the four 1/4-20 bolts up through the tabs into the corner nut traps. Snug them; the tabs are 6 mm thick.</li>
+<li>Drop the square nut into the outboard plate's pocket. Slide the ankle bolt in from the inboard side, through the leg's ankle, and tighten.</li>
+<li>Stand the foot on the floor and check the wheel and roller as in the bench test.</li>
+</ol>
+<ul class="check" data-k="pirz">
+<li><input type="checkbox" id="pz1"><label for="pz1">Bottom-plate opening widened; nut traps intact</label></li>
+<li><input type="checkbox" id="pz2"><label for="pz2">Shell slides on without force past the vertical braces</label></li>
+<li><input type="checkbox" id="pz3"><label for="pz3">All four 1/4-20 bolts find their nut traps</label></li>
+<li><input type="checkbox" id="pz4"><label for="pz4">Ankle bolt through both plates, nut seated in the pocket</label></li>
+<li><input type="checkbox" id="pz5"><label for="pz5">Wheel spins by hand with the shell on; nothing rubs</label></li>
+</ul>
+</div>
+<div>
+<h3>Measured clearances (from the build checks)</h3>
+<div class="scroll"><table><thead><tr><th>Check</th><th class="n">Value</th></tr></thead><tbody>
+<tr><td>Apron bottom (lowest point) to floor</td><td class="n">22.0 mm (limit 25.4)</td></tr>
+<tr><td>Styrene bottom plate to floor</td><td class="n">52.1 mm</td></tr>
+<tr><td>Drive axle (131 mm wheel)</td><td class="n">x 0, 65.5 mm up</td></tr>
+<tr><td>Front roller (80 mm)</td><td class="n">x 111.5, 3.5 mm off the floor</td></tr>
+<tr><td>Wheel top to ankle channel floor</td><td class="n">9.0 mm</td></tr>
+<tr><td>Hub cover to outboard wall</td><td class="n">4.6 mm</td></tr>
+<tr><td>Tyre to outboard wall</td><td class="n">12.1 mm</td></tr>
+<tr><td>Outboard plate to outboard wall, at the top</td><td class="n">4.6 mm</td></tr>
+<tr><td>Plates to the shell's vertical braces</td><td class="n">2.0 in / 1.0 out</td></tr>
+<tr><td>Axle nut and cable to the window ends</td><td class="n">20.8 mm</td></tr>
+<tr><td>Axle nut bottom above the window bottom</td><td class="n">0.7 mm (tight)</td></tr>
+<tr><td>Plastic above the ankle bolt hole</td><td class="n">6.9 mm</td></tr>
+<tr><td>Parts below the bottom plate to the apron wall</td><td class="n">4.9 mm</td></tr>
+<tr><td>Part-to-part interference</td><td class="n">none</td></tr>
+</tbody></table></div>
+<p style="font-size:14px;color:var(--mute)">The braces leave the drive axle x −18.5 to +18.5 mm; a roller up to 88 mm would fit. The cartridge sits 1.6 mm inboard of centre to clear the shell's braces.</p>
+</div>
+</div>
+<div class="warn"><h3>Measure your shell first (VERIFY)</h3><p>These come from Pirz's drawings or are our assumptions. Check them with calipers before printing, and edit <code>shell_options.pirz</code> or rerun the extractor if they differ.</p>
+<ul>
+<li><b>Floor height:</b> Pirz's drawings set the shell height from his own drive's wheel. We assumed a 5 in (127 mm) wheel, which puts his apron bottom 38 mm up; ours is 22 mm. Check that suits your droid's stance (<code>shell_options.pirz.floor_clear</code>).</li>
+<li><b>Apron height</b> to the underside of the bottom plate: 30.1 mm (1.19 in).</li>
+<li><b>Bottom plate:</b> 5.6 mm (0.220 in) thick; drive opening 2.742 to 5.317 in from the inboard edge.</li>
+<li><b>Corner nut traps:</b> ±144.8 mm (5.7 in) from the middle, 5.0 and 92.0 mm outboard of the inboard wall's inner face. Confirm 1/4-20 and the bolt length that reaches the nut.</li>
+<li><b>Vertical braces:</b> four, at ±72.5 mm (2.856 in); inner edges at least 15.8 mm and at most 81.2 mm from the inboard wall's inner face. Only 1–2 mm is spare.</li>
+<li><b>Ankle hole:</b> 0.75 in, 0.75 in below the top, centred on the shell's length.</li>
+<li><b>Ankle bolt:</b> 3/8 in shoulder; thread assumed 5/16-18 (a different nut needs <code>pirz_mount.ankle.nut_w</code>); length. The nut clamps on the pocket floor 73.2 mm outboard of the inboard wall's inner face.</li>
+<li><b>Ankle channel:</b> 1 in wide, 1.49 in (38 mm) deep from the top; its floor is 9 mm above the tyre.</li>
+<li><b>Inboard window:</b> 4.0 in long, open from the bottom plate up to 3.45 in (87.6 mm).</li>
+<li><b>Shell size:</b> 13.99 in long at the bottom, 7.08 in at the top, 7.10 in wide, 4.95 in tall.</li>
+</ul></div>
+</div></section>
+
 <section class="band" id="wiring"><div class="wrap">
 <h2>Wiring: one driver runs both feet</h2>
 <figure><div class="scroll"><svg id="wire" viewBox="0 0 1000 380" style="min-width:780px;width:100%;height:auto" role="img" aria-label="Wiring: battery, fuse, e-stop, ZLAC8015D driver, two hub motors, ESP32 over TTL to RS485, PC over USB to RS485"></svg></div></figure>
@@ -339,7 +429,7 @@ arduino-cli upload  --fqbn esp32:esp32:esp32 -p COM5 firmware\ZlacDrive\examples
 <li><input type="checkbox" id="o1"><label for="o1"><b>Motor:</b> side cover diameter (CAD uses 100 mm, estimated) and shoulder diameter (20 mm, estimated). Measure the motor in hand.</label></li>
 <li><input type="checkbox" id="o2"><label for="o2"><b>Motor:</b> whether the M14 nut and washer come with it; connector pinout; Hall sensors.</label></li>
 <li><input type="checkbox" id="o3"><label for="o3"><b>Shell screws:</b> the two holes in the shell's outboard wall measure 4–5 mm. Confirm M4 suits them, and the screw length.</label></li>
-<li><input type="checkbox" id="o4"><label for="o4"><b>Frank Pirz shells:</b> not supported yet. They need the shell's inside profile entered as <code>shell_profiles.pirz</code>.</label></li>
+<li><input type="checkbox" id="o4"><label for="o4"><b>Frank Pirz shells:</b> built from his drawings, not yet checked on a real shell. See the VERIFY list in <a href="#fit-pirz">Fitting a Frank Pirz shell</a>.</label></li>
 <li><input type="checkbox" id="o5"><label for="o5"><b>Firmware:</b> compiled and checked against the manual's example frames, not yet run on a driver.</label></li>
 <li><input type="checkbox" id="o6"><label for="o6"><b>Whole cartridge:</b> not yet printed or test-fitted.</label></li>
 </ul>
@@ -367,7 +457,7 @@ uv pip install -p .venv\Scripts\python.exe cadquery trimesh shapely networkx rtr
 </div>
 </div></section>
 
-<footer class="band"><div class="wrap">Source: <a href="https://github.com/jlvandusen/r2d2/tree/main/motor_drives">github.com/jlvandusen/r2d2 → motor_drives</a>. Shell numbers are our own measurements of the inside of a Michael Baddley MK3 outer-foot shell; no Baddley or Frank Pirz files are included or needed beyond your own shells. Your tick marks are saved in this browser only.</div></footer>
+<footer class="band"><div class="wrap">Source: <a href="https://github.com/jlvandusen/r2d2/tree/main/motor_drives">github.com/jlvandusen/r2d2 → motor_drives</a>. Shell numbers are our own measurements of the inside of a Michael Baddley MK3 outer-foot shell; no Baddley or Frank Pirz files, nor geometry taken from them, are included. The Pirz numbers on this page are our own measurements of his drawings; the extractor reads your own copy. Your tick marks are saved in this browser only.</div></footer>
 
 <script>
 {
