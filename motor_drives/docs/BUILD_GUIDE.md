@@ -37,8 +37,95 @@ re-solves the layout, re-checks every clearance, and rewrites `print/`, `step/`,
 
 ## 1. Order the parts
 
-See [BOM.md](../BOM.md). Send `cut/axle_plate.dxf` to a laser-cutting service in 3/16 in 6061 aluminium,
-quantity 2. The same plate works on both feet.
+See [BOM.md](../BOM.md). First choose how the motor axle is held ([below](#axle-anchor-choose-one-of-three)): that
+decides whether you order torque arms, an aluminium plate, or nothing.
+
+## Axle anchor: choose one of three
+
+The motor shaft has two flats, 10 mm apart. Something must grip those flats, or the motor body turns on its shaft
+instead of driving the wheel. Each motor pushes back with 3 N·m rated and 9 N·m peak. All three options start from
+the same printed slot in the inboard plate. They differ in what grips the flats over the long term. **Only
+`plate_inboard` changes between the options**; every other printed part is the same.
+
+| | A. Steel torque arm (recommended) | B. Aluminium axle plate | C. Printed only |
+|---|---|---|---|
+| What grips the flats | A bought steel e-bike torque arm | A 3/16 in 6061 plate under the axle nut | The 14 mm printed boss |
+| Cost (both feet) | $10–20 | $15–25 cut for you, about $10 of bar to make yourself | $0 |
+| Tools | None | None if a service cuts it; hacksaw, drill and file to make it | None |
+| Inboard plate to print | `print/axle_arm/` (Pirz: `print/pirz/axle_arm/`) | `print/` (Pirz: `print/pirz/`) | `print/axle_printed/` (Pirz: `print/pirz/axle_printed/`) |
+| Inserts and screws per foot | 2 M5 inserts, 2 M5 × 12 screws, 2 M5 fender washers (20 mm OD) | 4 M5 inserts, 4 M5 × 12 screws | None |
+| Strength | Best: steel on the flats, and the arm spreads the load over a long lever | Good | Weakest: plastic on the flats can wear or creep |
+
+### A. Steel torque arm (recommended)
+
+**Buy** one straight, flat steel torque arm per foot, made for a **14 mm axle with 10 mm flats**. Search for
+"ebike torque arm 14mm 10mm flats". Grin Technologies ([ebikes.ca](https://ebikes.ca/product-info/torque-arms.html))
+makes good stainless ones, and generic steel ones are on Amazon and eBay. It must be:
+
+- **Straight and flat**, with the axle slot at one end. Bent or L-shaped arms do not fit. Kits that come with a hose
+  clamp are fine; leave the clamp out.
+- **3 to 6.5 mm thick.**
+- **About 22 mm wide** along its straight part, with a round end no more than 32 mm across.
+- **65 to 120 mm** from the axle centre to its far end (Pirz: 65 to 110 mm). Cut a longer one down with a hacksaw.
+
+The committed inboard plate is built for an arm **22 mm wide, 5 mm thick, 32 mm across the round end and 100 mm
+long**. **Measure yours.** If any size differs, set `frame.torque_arm` `w`, `t`, `head_r` and `len` in
+`params/foot_drive.json` and run `cad\build.py --axle arm`. The channel is only 0.2 mm wider than the arm on each
+side. A loose arm lets the wheel clunk each time it reverses.
+
+The arm lies in a channel in the inboard face of the inboard plate, angled toward the roller. The build checks the
+arm against every screw head, pin and shell part:
+
+- **Baddley:** **55° from vertical**, clear of the leg pins and the brace screw heads, for arms up to 120 mm.
+- **Pirz:** **30° from vertical**, between the ankle bolt and the shell's own inboard brace, for arms up to
+  **110 mm**.
+
+Two M5 inserts beside the channel take M5 × 12 screws with 20 mm fender washers. The washers overlap the arm's
+edges and hold it down in the channel. The channel walls stop it turning. At peak torque they carry about 165 N at
+the washers, which is easy for the printed plate.
+
+![Torque arm on the inboard plate](img/axle_arm/views.png)
+
+### B. Aluminium axle plate
+
+**Have it cut.** Send `cut/axle_plate.dxf` as 3/16 in (0.190 in, 4.76 mm) 6061-T6 aluminium, quantity 2, with the
+edges deburred. Mild steel (3/16 or 1/8 in) also works from the same file and is stronger. Any of these cuts from a DXF:
+
+| Service | Notes |
+|---|---|
+| [SendCutSend](https://sendcutsend.com/) | US. Upload the DXF for an instant price; ships in a few days. |
+| [OSHCut](https://www.oshcut.com/) | US. Instant price from the DXF. |
+| [Xometry](https://www.xometry.com/sheet-metal-fabrication/) | US. Sheet cutting by laser or waterjet. |
+| [Ponoko](https://www.ponoko.com/) | US. Laser cutting, metals included. |
+| [JLCCNC](https://jlccnc.com/) | From JLCPCB. Usually the cheapest, but it ships from China, so it takes longer. |
+| [Big Blue Saw](https://www.bigbluesaw.com/) | US. Waterjet. |
+| Local | A makerspace with a fibre laser or waterjet, a machine shop, or a sign shop that cuts aluminium. Bring the DXF on a USB stick. |
+
+**Or make it yourself** from flat bar, with
+[`cut/axle_plate_template.pdf`](../cut/axle_plate_template.pdf), a 1:1 drilling template for two plates:
+
+- **Stock:** 3/16 in × 2-1/4 in (57 mm) 6061 aluminium flat bar, from OnlineMetals, McMaster-Carr, Metals Depot or a
+  local metal supplier. 2 in bar is too narrow, because the holes would be 2.6 mm from the edge.
+- **Tools:** hacksaw, centre punch, drill (a drill press is best), 5.5 mm (7/32 in) and 14 mm (9/16 in) bits or a
+  step drill, and a flat file.
+- **Steps:**
+  1. Print the template at 100 % ("Actual size") and check its 50 mm bar with a ruler.
+  2. Cut two pieces to length and glue a template on each.
+  3. Centre-punch the crosses. Drill the four M5 holes at 5.5 mm. At the axle centre drill 6 mm first, then 14 mm.
+  4. Make two hacksaw cuts from the bottom edge to the axle hole along the grey strip. File the sides flat until
+     the shaft flats slide in snugly.
+  5. Round the corners, deburr every edge, and try the plate on the motor shaft.
+
+### C. Printed only
+
+Print the inboard plate from `print/axle_printed/`. Its 14 mm boss grips the flats by itself, and it has no M5
+inserts. You need no metal part, but this is the weakest option:
+
+- Print the inboard plate in **PETG-CF or PA-CF**, with 6 walls and the 100 % infill modifier around the axle slot
+  (section 2).
+- Fit the M14 washer under the nut.
+- **Check the axle nut after the first hour of driving.** If the wheel clunks when it reverses, the slot is wearing.
+  Move to option A or B; both use a different inboard plate, so you reprint that one part.
 
 ## 2. Print the parts
 
@@ -59,7 +146,7 @@ quantity 2. The same plate works on both feet.
 |---|---|---|
 | Brace ends: both ends of each brace, 2 per end | M4 | 16 |
 | Shell screw bosses on the outboard plate, outer face | M4 | 2 |
-| Axle-plate holes on the inboard plate, inboard face | M5 | 4 |
+| Inboard plate, inboard face: axle plate holes (option B) **or** arm keeper holes beside the channel (option A). None for option C. | M5 | 4 (B) / 2 (A) / 0 (C) |
 
 Press each insert square with a soldering iron at about 220–240 °C for PETG, so it ends flush.
 
@@ -77,9 +164,14 @@ All directions are for the right foot. The left foot is the mirror image.
    - Feed the cable and connectors past the plate, then **slide the axle up the open slot** in the inboard plate
      until the round of the shaft sits in the top of the slot. The shaft shoulder sits against the plate's wheel
      side with a washer between.
-   - On the inboard face, fit the aluminium axle plate over the shaft (slot downward) and screw it to the plate
-     with 4 M5 × 12 screws and blue threadlocker.
-   - Add the M14 washer and nut, with threadlocker. Torque firmly; the flats stop the axle from turning.
+   - Fit the axle anchor on the inboard face:
+     - **A, torque arm:** slide the arm over the shaft flats and down into its channel. File the arm's slot if it
+       is tight; arms vary. Add the M14 washer and nut. Then fit the two M5 × 12 screws with 20 mm fender washers,
+       so the washers overlap the arm's edges.
+     - **B, aluminium plate:** fit the plate over the shaft, slot downward, and screw it on with 4 M5 × 12 screws
+       and blue threadlocker. Add the M14 washer and nut.
+     - **C, printed:** add the M14 washer and nut directly.
+   - Use threadlocker on the nut and torque it firmly. The flats stop the axle turning.
 4. **Outboard plate.** Lower the outboard plate over the wheel; its arch clears the hub. Line it up on the braces
    and the roller bolt, then fit 8 M4 × 12 screws into the brace inserts. Fit the M8 washer and nyloc nut on the
    roller bolt and tighten until the roller spins freely with no side play.
@@ -160,7 +252,7 @@ Pirz's shell. The shell-specific sizes are in `params/foot_drive.json` → `shel
 | `plate_outboard_R/L` | 1 | 10 mm thick (not 7) so the ankle nut pocket has 3 mm behind it. Two bolt tabs. |
 | `brace_top_roller`, `brace_end_drive`, `brace_top_mid` | 1 each | 42 mm long (the plates are closer together). There are **3 braces**: the ankle channel leaves no room for `brace_top_drive`, and the ankle bolt ties the plate tops together there instead. |
 | `roller_spacer_in/out` | 1 each | 9 mm long |
-| `cut/axle_plate.dxf` | 1 | Same as the Baddley build |
+| Axle anchor | 1 | Option B uses the same `cut/axle_plate.dxf` as the Baddley build. For option A or C, print the inboard plate from `print/pirz/axle_arm/` or `print/pirz/axle_printed/` instead. |
 
 All seven printed parts differ from the Baddley set, so print only from `print/pirz/`. The plates are 318 mm long:
 Ender-5 Max only. Print settings are the same as in [section 2](#2-print-the-parts). Lay the plates flat as
@@ -254,7 +346,7 @@ part-to-part interference.
 | `hub.*` | The motor. Any single-shaft hub motor with flats works. |
 | `hub.x` | `auto` places the wheel as close under the leg as the shell allows. A number forces a position. |
 | `roller.od`, `roller.lift`, `roller.side` | Roller size, lift, and `auto`/`front`/`rear`. |
-| `frame.*` | Plate and brace thicknesses, insert sizes, lightening holes. `frame.axle_plate.enabled = false` drops the aluminium plate and prints a 14 mm boss instead. |
+| `frame.*` | Plate and brace thicknesses, insert sizes, lightening holes. `frame.axle_plate.mode` (or `--axle`) picks the axle anchor: `plate`, `arm` or `printed`. `frame.torque_arm` holds the arm's size and angle. |
 
 To check against Baddley's own shell geometry (the inboard trim), run `tools/extract_baddley.py` against your own
 copy of his `DriveA` files first. It writes the local, gitignored `params/baddley_frame.json`. Without that file the

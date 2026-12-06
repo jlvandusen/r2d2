@@ -68,6 +68,8 @@
     "m5_insert_depth": 10.0,
     "lighten": true,
     "axle_plate": {
+      "mode": "plate",
+      "_mode": "what stops the motor shaft turning: plate = aluminium plate (this block); arm = bought e-bike torque arm (torque_arm below); printed = 14 mm printed boss, no metal. cad/build.py --axle <mode> overrides",
       "enabled": true,
       "t": 4.76,
       "material": "6061 aluminium 3/16 in",
@@ -93,6 +95,27 @@
         ]
       ],
       "_": "laser-cut plate under the axle nut (DXF in cut/). Holes are (dx, dz) from the axle centre"
+    },
+    "torque_arm": {
+      "_": "a straight, flat steel e-bike torque arm for a 14 mm axle with 10 mm flats, lying in a channel in the inboard plate and pointing up. VERIFY: measure your arm and set w, t, head_r, len",
+      "w": 22.0,
+      "_w": "width of the arm's straight part",
+      "t": 5.0,
+      "_t": "thickness; 3 to 6.5 mm fits (the pocket is t deep and keeps >= 5 mm of plate under it)",
+      "head_r": 16.0,
+      "_head_r": "radius of the round end around the axle (half its width there)",
+      "len": 100.0,
+      "_len": "axle centre to the far end of the arm",
+      "clear": 0.2,
+      "keeper_r": 55.0,
+      "_keeper_r": "two M5 screws with 20 mm fender washers this far up from the axle hold the arm in its channel",
+      "keeper_dx": 6.5,
+      "angle": 0.0,
+      "angle_by_shell": {
+        "baddley": 55.0,
+        "pirz": 30.0
+      },
+      "_angle": "degrees from vertical (+ toward +x). Baddley: 55 deg toward the roller, clear of the leg pins and brace screw heads for arms up to 120 mm. Pirz: 30 deg, between the ankle bolt and the shell's own inboard brace, for arms up to 110 mm. The build checks the arm against every screw head"
     }
   },
   "shell_profiles": {

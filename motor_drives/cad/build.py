@@ -3,6 +3,13 @@
     .venv\\Scripts\\python.exe cad\\build.py                  # solve, build, check, export, render, report
     .venv\\Scripts\\python.exe cad\\build.py --fast           # skip the 3D renders
     .venv\\Scripts\\python.exe cad\\build.py --shell pirz     # Frank Pirz shell variant (needs params/pirz_frame.json)
+    .venv\\Scripts\\python.exe cad\\build.py --axle arm       # axle anchor: plate (default) | arm | printed
+
+Axle anchor (what stops the motor shaft turning; frame.axle_plate.mode in the params, or --axle):
+  plate    laser-cut (or hand-made) 3/16 in aluminium plate under the axle nut, 4 M5 screws (the default build)
+  arm      a bought steel e-bike torque arm (14 mm axle, 10 mm flats) lying in a channel in the inboard plate,
+           held by the axle nut and two M5 screws with fender washers (frame.torque_arm: measure yours)
+  printed  no metal part: a 14 mm printed boss takes the torque in its slot (the weakest option)
 
 Outputs (Baddley MK3 shell, the default)
   print/R/*.stl, print/L/*.stl    print-ready parts, laid flat, right and left (mirror) feet
@@ -10,6 +17,8 @@ Outputs (Baddley MK3 shell, the default)
   cut/axle_plate.dxf              laser-cut aluminium axle plate (2 per droid: one per foot, symmetric)
   docs/img/*.png                  side/end views, iso and exploded renders
   artifacts/foot_drive/report.md  fit checks and part sizes (also printed)
+Outputs (--axle arm / --axle printed): only the parts that change (the inboard plate) go to
+  print/axle_<mode>/R|L and step/axle_<mode>/ (Pirz: print/pirz/axle_<mode>/...); images to docs/img/axle_<mode>/
 Outputs (--shell pirz)
   print/pirz/R, print/pirz/L, step/pirz/   the parts that differ for the Pirz shell (our geometry only)
   artifacts/foot_drive_pirz/      report, views and fit renders: they show Pirz's shell, so they stay gitignored
@@ -30,11 +39,18 @@ SHELL = sys.argv[sys.argv.index("--shell") + 1] if "--shell" in sys.argv else P[
 OPT = P.get("shell_options", {}).get(SHELL, {})          # shell-specific sizes of OUR parts (committed)
 P["frame"].update(OPT.get("frame", {}))
 LOCAL = ROOT / "params" / f"{SHELL}_frame.json"          # local extraction from the shell maker's files, gitignored
-VARIANT = "" if SHELL == "baddley" else SHELL
-OUT = ROOT / "artifacts" / ("foot_drive" + (f"_{VARIANT}" if VARIANT else ""))
+_AP = P["frame"]["axle_plate"]
+AXLE = sys.argv[sys.argv.index("--axle") + 1] if "--axle" in sys.argv else _AP.get("mode", "plate" if _AP.get("enabled", True) else "printed")
+if AXLE not in ("plate", "arm", "printed"):
+    raise SystemExit(f"--axle {AXLE}: use plate, arm or printed")
+_AP["enabled"] = AXLE == "plate"                        # the rest of the build reads 'enabled' for the aluminium plate
+SHOWS_SHELL = SHELL != "baddley"                        # Pirz renders show his shell: they stay gitignored
+_parts = ([SHELL] if SHELL != "baddley" else []) + ([f"axle_{AXLE}"] if AXLE != "plate" else [])
+VARIANT = "/".join(_parts)
+OUT = ROOT / "artifacts" / ("foot_drive" + "".join(f"_{x}" for x in _parts))
 PRINT_DIR = ROOT / "print" / VARIANT if VARIANT else ROOT / "print"
 STEP_DIR = ROOT / "step" / VARIANT if VARIANT else ROOT / "step"
-IMG_DIR = OUT / "img" if VARIANT else ROOT / "docs" / "img"    # Pirz images show his shell: never committed
+IMG_DIR = OUT / "img" if SHOWS_SHELL else ROOT / "docs" / "img" / (f"axle_{AXLE}" if AXLE != "plate" else "")
 FAST = "--fast" in sys.argv
 
 
@@ -424,21 +440,62 @@ def build():
     pin = pin.union(y_cyl(xd, zd, F["boss_r"], y_boss0, y_pi0 + 0.01))
     # boss skirt down to the plate bottom so the slot sides stay stiff
     pin = pin.union(box(xd - F["boss_r"], xd + F["boss_r"], y_boss0, y_pi0 + 0.01, zb, zd))
+    TA = F.get("torque_arm", {})
+    arm_half = 0.0
+    ang = TA.get("angle_by_shell", {}).get(SHELL, TA.get("angle", 0.0))    # degrees from vertical, + toward +x
+    sa, ca = math.sin(math.radians(ang)), math.cos(math.radians(ang))
+
+    def arm_rot(wp):
+        return wp.rotate((xd, 0, zd), (xd, 1, zd), ang) if ang else wp
+
+    def arm_xz(dx, r):
+        return xd + dx * ca + r * sa, zd - dx * sa + r * ca
+    if AXLE == "arm":
+        # raised band from the boss up to the plate top: the arm lies in a channel in it, pointing up
+        arm_half = TA["w"] / 2 + TA["keeper_dx"] + F["m5_insert_d"] / 2 + 3.0
+        band_sol = arm_rot(box(xd - arm_half, xd + arm_half, y_boss0, y_pi0 + 0.01, zd, zd + TA["len"] + 6))
+        pin = pin.union(band_sol)
     pin = pin.intersect(xz_prism(outline, y_boss0 - 1, y_pi + 1))
     slot_w = H["shaft_flats"] + 0.3
     pin = pin.cut(dropout(H["shaft_d"], H["shaft_flats"], xd, zd, zb - 1, y_boss0 - 1, y_pi + 1))
-    for hx, hz in ap_holes:
-        pin = pin.cut(y_cyl(hx, hz, F["m5_insert_d"] / 2, y_boss0 - 1, y_boss0 + F["m5_insert_depth"]))
+    if AXLE == "plate":
+        for hx, hz in ap_holes:
+            pin = pin.cut(y_cyl(hx, hz, F["m5_insert_d"] / 2, y_boss0 - 1, y_boss0 + F["m5_insert_depth"]))
+    keepers = []
+    if AXLE == "arm":
+        c_ = TA["clear"]
+        y_floor = y_boss0 + TA["t"]
+        pocket = y_cyl(xd, zd, TA["head_r"] + c_, y_boss0 - 1, y_floor)
+        pocket = pocket.union(arm_rot(box(xd - TA["w"] / 2 - c_, xd + TA["w"] / 2 + c_, y_boss0 - 1, y_floor, zd, zd + TA["len"] + 2)))
+        pin = pin.cut(pocket)
+        for sgn in (-1, 1):
+            kx, kz = arm_xz(sgn * (TA["w"] / 2 + TA["keeper_dx"]), TA["keeper_r"])
+            keepers.append((kx, kz))
+            pin = pin.cut(y_cyl(kx, kz, F["m5_insert_d"] / 2, y_boss0 - 1, y_boss0 + F["m5_insert_depth"]))
     pin = cut_pins(pin, y_boss0, y_pi)
     pin = pin.cut(y_cyl(S["x_r"], S["z_r"], 4.2, y_boss0 - 1, y_pi + 1))
     for sx, sz in brace_screws:
         pin = pin.cut(y_cyl(sx, sz, 2.25, y_boss0 - 1, y_pi + 1))
     keep = [(xd, zd, F["boss_r"] + 4), (S["x_r"], S["z_r"], 14), ((px0 + px1) / 2, (pz0 + pz1) / 2, 20)]
-    keep += [(sx, sz, 9) for sx, sz in brace_screws] + [(x, z, 8) for x, z in ap_holes] + pirz_keep()
+    keep += [(sx, sz, 9) for sx, sz in brace_screws] + pirz_keep()
+    keep_arm = [(x, z, 8) for x, z in ap_holes] if AXLE == "plate" else []      # inboard plate only
+    if AXLE == "arm":
+        keep_arm += [(*arm_xz(0, r), arm_half + 2) for r in np.arange(0, TA["len"] + 8, 8)]
     if F["lighten"]:
-        pin = lighten(pin, outline, keep + [(xd, zb, F["boss_r"] + 4)], y_boss0, y_pi)
+        pin = lighten(pin, outline, keep + keep_arm + [(xd, zb, F["boss_r"] + 4)], y_boss0, y_pi)
         # nothing in the slot skirt column
     pin, nn = pirz_plate(pin, y_pi0, y_pi, "in")
+    if AXLE == "arm":
+        # the shell's inboard braces (Pirz) come closer than the arm band's face: track them through the band too
+        for tr in tracks:
+            if tr["side"] == "inboard" and tr["y"] > y_boss0:
+                tb = box(tr["x0"], tr["x1"], y_boss0 - 1, min(tr["y"], y_pi0), zb - 1, zt + 1).intersect(band_sol)
+                try:
+                    if tb.val().Volume() > 0.01:
+                        pin = pin.cut(tb)
+                        nn.append(f"inboard plate: arm band tracked for the shell brace at x={(tr['x0'] + tr['x1']) / 2:.1f}")
+                except Exception:
+                    pass
     notes += nn
     parts["plate_inboard"] = pin
 
@@ -498,6 +555,11 @@ def build():
     refs["leg_pins"] = box(px0, px1, sh.pins_y[0], sh.pins_y[1], pz0, pz1)
     if axle_plate is not None:
         refs["axle_plate_alu"] = axle_plate
+    if AXLE == "arm":
+        ya, yb = y_boss0, y_boss0 + TA["t"]
+        arm = y_cyl(xd, zd, TA["head_r"], ya, yb).union(arm_rot(box(xd - TA["w"] / 2, xd + TA["w"] / 2, ya, yb, zd, zd + TA["len"])))
+        arm = arm.cut(flats(H["shaft_d"], H["shaft_flats"], xd, zd, ya - 1, yb + 1, clear=0.15))
+        refs["torque_arm"] = arm
     if sh.bolt is not None:
         y_w = sh.window["y"] if sh.window else sh.inboard
         refs["ankle_bolt"] = y_cyl(sh.bolt["x"], sh.bolt["z"], sh.bolt["d"] / 2, y_w - 12, S["y_po1"] + 2)
@@ -520,7 +582,8 @@ def build():
 
     rep = dict(S=S, braces=braces, notes=notes, outline=outline, zb=zb, zt=zt, y_pi0=y_pi0, y_boss0=y_boss0,
                y_nut0=y_nut1 - H["nut_h"], y_shaft_end=y_shaft_end, roller_y=(ry0, ry1), ap2d=ap2d, boss_t=boss_t,
-               shell_refs=shell_refs, tabs=tabs)
+               shell_refs=shell_refs, tabs=tabs, keepers=keepers, arm_half=arm_half, arm_angle=ang, brace_screws=brace_screws,
+               arm_end=arm_xz(0, TA.get("len", 0)))
     return parts, refs, rep
 
 
@@ -688,6 +751,44 @@ def check(parts, refs, rep):
     for s in sh.screws:
         d = math.hypot(S["x_d"] - s["x"], S["z_d"] - s["z"])
         item(d >= S["r_clear"] + sh.boss_r, f"shell screw boss ({s['x']}, {s['z']}) {d - S['r_clear'] - sh.boss_r:.1f} mm clear of wheel")
+    if AXLE == "arm":
+        TA = F["torque_arm"]
+        floor = rep["boss_t"] - TA["t"]
+        item(floor >= 5.0, f"torque arm pocket {TA['t']} mm deep leaves {floor:.1f} mm of plate under the arm (need >= 5)")
+        from shapely.geometry import Point, Polygon
+        inner = Polygon(rep["outline"]).buffer(-1.0)
+        for kx, kz in rep["keepers"]:
+            item(inner.contains(Point(kx, kz).buffer(F["m5_insert_d"] / 2 + 3)),
+                 f"arm keeper insert ({kx:.1f}, {kz:.1f}) has >= 3 mm of plate around it")
+        # nothing standing proud of the inboard face may sit under the arm: brace screw heads, the roller bolt head,
+        # the leg pins, the ankle bolt
+        from shapely import affinity
+        from shapely.geometry import box as sbox
+        xd_, zd_ = S["x_d"], S["z_d"]
+        band = sbox(xd_ - TA["w"] / 2 - 1, zd_, xd_ + TA["w"] / 2 + 1, zd_ + TA["len"])
+        band = affinity.rotate(band, -rep["arm_angle"], origin=(xd_, zd_))
+        px0, px1, pz0, pz1 = sh.pins
+        obst = [(f"brace screw head ({x:.1f}, {z:.1f})", Point(x, z).buffer(4.5)) for x, z in rep["brace_screws"]]
+        obst.append(("roller bolt head", Point(S["x_r"], S["z_r"]).buffer(8.0)))
+        if sh.pins_y[0] < rep["y_boss0"] + TA["t"] and sh.pins_y[1] > rep["y_boss0"]:      # pins cross the arm's layer
+            obst.append(("leg pins", sbox(px0 - 1, pz0 - 1, px1 + 1, pz1 + 1)))
+        for b in sh.braces:                       # the shell's own inboard braces reach into the arm's layer (Pirz)
+            if b["side"] == "inboard" and b["y_inner"] > rep["y_boss0"]:
+                obst.append((f"shell brace x={b['x']:.1f}", sbox(b["x"] - b["t"] / 2 - 1, -100, b["x"] + b["t"] / 2 + 1, 400)))
+        if sh.bolt is not None:
+            obst.append(("ankle bolt", Point(sh.bolt["x"], sh.bolt["z"]).buffer(sh.bolt["d"] / 2 + 6.0)))
+        hits = [n for n, o in obst if band.intersects(o) or any(Point(k).buffer(10.5).intersects(o) for k in rep["keepers"])]
+        item(not hits, f"torque arm ({TA['len']:.0f} mm at {rep['arm_angle']:.0f} deg) and its keeper washers clear of "
+                       f"screw heads, roller bolt and pins{': HITS ' + ', '.join(hits) if hits else ''}")
+        ex, ez = rep["arm_end"]
+        item(inner.contains(Point(ex, ez)), f"arm end ({ex:.1f}, {ez:.1f}) inside the plate outline")
+        zk = rep["keepers"][0][1]
+        item(TA["len"] >= TA["keeper_r"] + 8, f"arm {TA['len']} mm long reaches past the keeper washers at {TA['keeper_r']} mm")
+        lines.append(f"INFO torque arm: channel {TA['w'] + 2 * TA['clear']:.1f} wide x {TA['t']} deep, {abs(rep['arm_angle']):.0f} deg {'from vertical toward ' + ('+x' if rep['arm_angle'] > 0 else '-x') if rep['arm_angle'] else 'vertical'}; "
+                     f"head pocket R{TA['head_r'] + TA['clear']:.1f}; keepers M5 at {', '.join(f'({k[0]:.1f}, {k[1]:.1f})' for k in rep['keepers'])}; "
+                     f"arm load at the keeper {P['hub']['peak_torque_Nm'] / (TA['keeper_r'] / 1000):.0f} N at peak torque")
+    if AXLE == "printed":
+        lines.append(f"INFO printed axle anchor: {rep['boss_t']:.0f} mm boss takes the shaft flats; no metal plate")
     lines += pirz_checks(parts, refs, rep, item)
     allp = {**parts, **refs}
     names = list(allp)
@@ -695,7 +796,8 @@ def check(parts, refs, rep):
     allowed = {frozenset(p) for p in [("leg_pins", "plate_inboard"),
                                       ("leg_pins", "plate_outboard"), ("axle_nut", "hub_motor"),
                                       ("cable_exit", "hub_motor"), ("ankle_bolt", "plate_inboard"),
-                                      ("ankle_bolt", "plate_outboard"), ("ankle_bolt", "leg_pins")]}
+                                      ("ankle_bolt", "plate_outboard"), ("ankle_bolt", "leg_pins"),
+                                      ("torque_arm", "hub_motor")]}
     allowed |= {frozenset((n, p)) for n in refs if n.startswith("shell_bolt_") for p in ("plate_inboard", "plate_outboard")}
     shell_refs = rep.get("shell_refs", {})
     pairs = [(a, b) for i, a in enumerate(names) for b in names[i + 1:]]
@@ -737,7 +839,7 @@ def export(parts, refs, rep):
         col = next((c for k, c in cols.items() if k in name), (0.7, 0.7, 0.7))
         asm.add(wp, name=name, color=cq.Color(*col))
     # a shell variant's assembly carries the shell's keep-outs (its geometry): keep it out of git
-    asm.export(str((OUT if VARIANT else STEP_DIR) / "foot_drive_R_assembly.step"))
+    asm.export(str((OUT if SHOWS_SHELL else STEP_DIR) / "foot_drive_R_assembly.step"))
     rep["same_as_base"], rep["differs"] = [], []
     for name, wp in parts.items():
         tmp = OUT / f"{name}.stl"
@@ -745,7 +847,10 @@ def export(parts, refs, rep):
         m = trimesh.load(tmp)
         if VARIANT:
             # a part identical to the base (Baddley) build is not duplicated: the same print fits both shells
-            base = ROOT / "print" / "R" / f"{name}_R.stl"
+            # compare with the shell's own build first (Pirz), then with the Baddley build
+            base = ROOT / "print" / SHELL / "R" / f"{name}_R.stl"
+            if SHELL == "baddley" or AXLE == "plate" or not base.exists():
+                base = ROOT / "print" / "R" / f"{name}_R.stl"
             same = False
             if base.exists():
                 mb = trimesh.load(base)
@@ -777,7 +882,63 @@ def export(parts, refs, rep):
             else:
                 mm.export(OUT / f"{name}_{side}.stl")            # same as the base part: compared, not committed
         tmp.unlink()
-    cq.exporters.exportDXF(rep["ap2d"].faces("<Z"), str((OUT if VARIANT else ROOT / "cut") / "axle_plate.dxf"))
+    if AXLE == "plate":
+        cut_dir = OUT if VARIANT else ROOT / "cut"
+        cq.exporters.exportDXF(rep["ap2d"].faces("<Z"), str(cut_dir / "axle_plate.dxf"))
+        drill_template(rep, cut_dir / "axle_plate_template.pdf")
+
+
+def drill_template(rep, out):
+    """1:1 printable template for making the axle plate by hand from flat bar (US letter, print at 100 %)."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Circle, FancyBboxPatch, Rectangle
+    H, F = P["hub"], P["frame"]
+    AP = F["axle_plate"]
+    zb_rel = rep["zb"] - rep["S"]["z_d"]                  # plate bottom below the axle centre (negative)
+    w, top = AP["w"], AP["above"]
+    slot_w = H["shaft_flats"] + 0.3
+    pw, ph = 215.9, 279.4
+    fig = plt.figure(figsize=(pw / 25.4, ph / 25.4))
+    ax = fig.add_axes([0, 0, 1, 1])
+    ax.set_xlim(0, pw)
+    ax.set_ylim(0, ph)
+    ax.set_aspect("equal")
+    ax.axis("off")
+    ax.text(15, 262, "R2-D2 foot drive: axle plate drilling template (2 per droid, both the same)", fontsize=12, weight="bold")
+    ax.text(15, 255, "Print at 100 % / 'Actual size' (no 'fit to page'). Check the 50 mm bar with a ruler before you drill.",
+            fontsize=8.5)
+    ax.add_patch(Rectangle((15, 244), 50, 3, fc="k"))
+    ax.text(68, 244.5, "50 mm", fontsize=8)
+    ax.add_patch(Rectangle((100, 244), 25.4 * 2, 3, fc="none", ec="k"))
+    ax.text(153, 244.5, "2 in", fontsize=8)
+    for i, cx in enumerate((60, 150)):
+        cz = 150                                          # axle centre on the page
+        ax.add_patch(FancyBboxPatch((cx - w / 2 + 4, cz + zb_rel + 4), w - 8, top - zb_rel - 8,
+                                    boxstyle="round,pad=4", fc="none", ec="k", lw=0.8))
+        ax.add_patch(Rectangle((cx - slot_w / 2, cz + zb_rel), slot_w, -zb_rel, fc="0.85", ec="k", lw=0.6))
+        ax.add_patch(Circle((cx, cz), H["shaft_d"] / 2 + 0.15, fc="0.85", ec="k", lw=0.6))
+        for dx, dz in AP["holes"]:
+            ax.add_patch(Circle((cx + dx, cz + dz), 2.75, fc="none", ec="k", lw=0.6))
+            ax.plot([cx + dx - 4, cx + dx + 4], [cz + dz] * 2, "k-", lw=0.3)
+            ax.plot([cx + dx] * 2, [cz + dz - 4, cz + dz + 4], "k-", lw=0.3)
+        ax.plot([cx - 9, cx + 9], [cz, cz], "k-", lw=0.3)
+        ax.plot([cx, cx], [cz - 9, cz + 9], "k-", lw=0.3)
+        ax.text(cx, cz + top + 3, f"plate {i + 1}: {w:.0f} x {top - zb_rel:.1f} mm", ha="center", fontsize=8)
+    steps = [
+        f"Stock: {AP['t']} mm (3/16 in) 6061 aluminium flat bar, 2-1/4 in (57 mm) wide or wider; or 1/8 in (3.2 mm) mild steel.",
+        f"1. Cut two pieces {top - zb_rel:.1f} mm long. Glue a template on each (glue stick or spray mount).",
+        "2. Centre-punch the crosses. Drill the four M5 holes 5.5 mm (7/32 in), and the axle centre 6 mm first, then 14 mm",
+        "   (9/16 in), or a step drill. Clamp the plate; a drill press is best.",
+        f"3. Saw the slot: two straight hacksaw cuts from the bottom edge to the axle hole, {slot_w:.1f} mm apart (the grey strip).",
+        "   File the sides flat and parallel until the shaft's flats slide in snug (10 mm across the flats).",
+        "4. Round the corners (4 mm), deburr every edge, and check the plate on the motor shaft before fitting.",
+    ]
+    for j, t in enumerate(steps):
+        ax.text(15, 70 - j * 7, t, fontsize=8.2)
+    fig.savefig(out)
+    plt.close(fig)
 
 
 # ================================================================ render
@@ -822,6 +983,18 @@ def views_png(rep):
     ax.add_patch(Circle((S["x_r"], S["z_r"]), S["r_r"], fc=(0.2, 0.35, 0.8, 0.85), label=f"roller {P['roller']['od']:.0f}"))
     px0, px1, pz0, pz1 = sh.pins
     ax.add_patch(Rectangle((px0, pz0), px1 - px0, pz1 - pz0, fc="orange", label="leg pins"))
+    if AXLE == "arm":
+        TA = F["torque_arm"]
+        th = math.radians(rep["arm_angle"])
+        ux, uz = math.sin(th), math.cos(th)                    # along the arm
+        vx, vz = uz, -ux                                       # across it
+        hw = TA["w"] / 2
+        xd_, zd_ = S["x_d"], S["z_d"]
+        pts = [(xd_ + s_ * hw * vx + r * ux, zd_ + s_ * hw * vz + r * uz) for s_, r in ((-1, 0), (1, 0), (1, TA["len"]), (-1, TA["len"]))]
+        ax.add_patch(MPoly(pts, closed=True, fc=(0.45, 0.47, 0.5, 0.85), ec="k", label="torque arm (bought)"))
+        ax.add_patch(Circle((xd_, zd_), TA["head_r"], fc=(0.45, 0.47, 0.5, 0.85), ec="k"))
+        for i, (kx, kz) in enumerate(rep["keepers"]):
+            ax.add_patch(Circle((kx, kz), 10, fc="none", ec="crimson", lw=1.5, label="M5 + 20 mm fender washer" if i == 0 else None))
     for s in sh.screws:
         ax.add_patch(Circle((s["x"], s["z"]), sh.boss_r, fc="green", label="shell screw boss" if s is sh.screws[0] else None))
     for name, (bx, bz) in rep["braces"].items():
@@ -921,8 +1094,8 @@ def vtk_render(items, out, cam, focal, up=(0, 0, 1), size=(1400, 1000), title=No
 def renders(parts, refs, rep):
     cols = {"plate": (0.86, 0.86, 0.9), "brace": (0.5, 0.58, 0.75), "spacer": (0.5, 0.58, 0.75), "hub": (0.2, 0.2, 0.22),
             "roller": (0.2, 0.35, 0.85), "leg": (0.95, 0.55, 0.1), "nut": (0.7, 0.7, 0.72), "cable": (0.08, 0.08, 0.08),
-            "alu": (0.72, 0.75, 0.8)}
-    explode = {"plate_inboard": -70, "axle_plate_alu": -115, "axle_nut": -150, "cable_exit": -150, "plate_outboard": 95,
+            "alu": (0.72, 0.75, 0.8), "arm": (0.45, 0.47, 0.5)}
+    explode = {"plate_inboard": -70, "axle_plate_alu": -115, "torque_arm": -115, "axle_nut": -150, "cable_exit": -150, "plate_outboard": 95,
                "roller_wheel": 30, "roller_spacer_in": 0, "roller_spacer_out": 60, "hub_motor": 20, "leg_pins": 0}
     tmpdir = OUT / "render"
     tmpdir.mkdir(parents=True, exist_ok=True)
@@ -937,11 +1110,11 @@ def renders(parts, refs, rep):
         cq.exporters.export(wp.translate((0, dy, 0)), str(fx), tolerance=0.2, angularTolerance=0.2)
         items_x.append((fx, col, 1.0))
     img = IMG_DIR
-    tag = f" ({SHELL} variant)" if VARIANT else ""
+    tag = (f" ({SHELL} variant)" if SHOWS_SHELL else "") + {"arm": ", torque arm", "printed": ", printed axle boss"}.get(AXLE, "")
     vtk_render(items, img / "iso_inboard.png", cam=(-420, -620, 380), focal=(0, 40, 80), title="Right foot cartridge, inboard side" + tag)
     vtk_render(items, img / "iso_outboard.png", cam=(420, 760, 360), focal=(0, 40, 80), title="Right foot cartridge, outboard side" + tag)
     vtk_render(items_x, img / "exploded.png", cam=(-560, -700, 420), focal=(0, 20, 80), title="Exploded (right foot)" + tag)
-    if not VARIANT:
+    if not SHOWS_SHELL:
         return
     # fit renders: the cartridge inside the shell (shell shown see-through, and cut open at the drive axle)
     shell = shell_render_solids(rep)
@@ -1037,10 +1210,10 @@ def main():
     S = rep["S"]
     rows = part_table(parts)
     md = ["# Foot drive build report", "",
-          f"Hub {P['hub']['model']}; shell {SHELL}; floor clearance {S['sh'].bottom} mm.", "",
-          *([f"- Parts that differ from the Baddley build (written to print/{VARIANT}/, step/{VARIANT}/): "
+          f"Hub {P['hub']['model']}; shell {SHELL}; axle anchor {AXLE}; floor clearance {S['sh'].bottom} mm.", "",
+          *([f"- Parts that differ from the {(SHELL + ' (plate)') if AXLE != 'plate' and SHELL != 'baddley' else 'Baddley'} build (written to print/{VARIANT}/, step/{VARIANT}/): "
              f"{', '.join(rep.get('differs', [])) or 'none'}",
-             f"- Parts identical to the Baddley build (print those): {', '.join(rep.get('same_as_base', [])) or 'none'}"]
+             f"- Parts identical to the {(SHELL + ' (plate)') if AXLE != 'plate' and SHELL != 'baddley' else 'Baddley'} build (print those): {', '.join(rep.get('same_as_base', [])) or 'none'}"]
             if VARIANT else []),
           f"- Drive axle x={S['x_d']:.1f} z={S['z_d']:.1f}; roller axle x={S['x_r']:.1f} z={S['z_r']:.1f}",
           f"- Inboard plate y {rep['y_pi0']:.1f}..{S['y_pi']:.1f} (boss to {rep['y_boss0']:.1f}); outboard plate y "
@@ -1050,7 +1223,7 @@ def main():
           "| Part | Size (mm) | Volume |", "|---|---|---|",
           *[f"| {n} | {d[0]:.0f} x {d[1]:.0f} x {d[2]:.0f} | {v:.0f} cm3 |" for n, d, v in rows]]
     (OUT / "report.md").write_text("\n".join(md), encoding="utf-8")
-    (ROOT / "artifacts" / "foot_drive" / "layout.json").write_text(json.dumps(
+    (OUT / "layout.json").write_text(json.dumps(
         {k: (v if not isinstance(v, (np.floating,)) else float(v)) for k, v in S.items() if k != "sh"}, default=float, indent=1))
     print("\n".join(md))
     print("\nRESULT:", "ALL CHECKS PASS" if ok else "CHECKS FAILED")

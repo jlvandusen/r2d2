@@ -39,6 +39,7 @@ uv pip install -p .venv\Scripts\python.exe cadquery trimesh shapely networkx rtr
 .venv\Scripts\python.exe cad\build.py           # full build with 3D renders
 .venv\Scripts\python.exe cad\build.py --fast    # skips the 3D renders
 .venv\Scripts\python.exe cad\build.py --shell pirz   # the Frank Pirz shell variant
+.venv\Scripts\python.exe cad\build.py --axle arm      # axle anchor: plate (default), arm or printed
 ```
 
 The build solves the layout against the shell's inside shape: the sloped end walls, the inside of the top, the leg
@@ -49,7 +50,9 @@ It writes these committed outputs:
 
 - `print/R/`, `print/L/`: STLs per part, oriented for printing.
 - `step/`: the assembly and per-part STEP files.
-- `cut/axle_plate.dxf`
+- `cut/axle_plate.dxf` and `cut/axle_plate_template.pdf`: the aluminium plate, to have cut or to make by hand.
+- `--axle arm` / `--axle printed`: only the inboard plate changes. It goes to `print/axle_<mode>/` and
+  `step/axle_<mode>/`, with images in `docs/img/axle_<mode>/` (Pirz: `print/pirz/axle_<mode>/`).
 - `docs/img/`: the images.
 
 The check report and `layout.json` go to `artifacts/foot_drive/`, which is gitignored.
@@ -65,7 +68,13 @@ The check report and `layout.json` go to `artifacts/foot_drive/`, which is gitig
 - **[Bill of materials](BOM.md):** with where to buy each part.
 - **[Firmware](firmware/README.md):** the ZLAC8015D driver library for the ESP32, and a bench-test sketch.
 - `print/R`, `print/L`: print-ready STLs for the right and left feet.
-- `step/`: STEP files for Fusion 360. `cut/axle_plate.dxf`: the laser-cut aluminium axle plate.
+- `step/`: STEP files for Fusion 360.
+- **Axle anchor, three options** ([details](docs/BUILD_GUIDE.md#axle-anchor-choose-one-of-three)). Only the
+  inboard plate changes:
+  - A: a bought steel e-bike torque arm; inboard plate in `print/axle_arm/`.
+  - B: an aluminium plate. Cut it from `cut/axle_plate.dxf`, or make it by hand with
+    `cut/axle_plate_template.pdf`.
+  - C: printed only, `print/axle_printed/`.
 
 ![views](docs/img/views.png)
 
