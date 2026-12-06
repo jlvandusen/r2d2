@@ -2,7 +2,8 @@
 
 This guide covers one droid, with a right foot and a left foot. Each foot gets a self-contained brushless hub
 motor (ZLTECH 5 in) near the middle of the foot, just behind the leg, and a fixed 80 mm roller at the front. Both
-are held between two printed plates that slide into a Michael Baddley MK3 outer-foot shell.
+are held between two printed plates that slide into a Michael Baddley MK3 outer-foot shell, or a Frank Pirz shell
+(see [Fitting a Frank Pirz shell](#fitting-a-frank-pirz-shell)).
 
 ![Side and end views](img/views.png)
 
@@ -19,6 +20,47 @@ are held between two printed plates that slide into a Michael Baddley MK3 outer-
 | Front roller | 80 mm, centred 100 mm ahead of the middle. It is 3.5 mm off the floor, so the drive wheel carries the load. |
 | Top speed | 1.85 m/s at the rated 270 rpm. You can limit it in the driver. |
 | Push per wheel | 46 N rated, 137 N peak |
+
+## Start here: print and test-fit before the motor arrives
+
+You can print the whole cartridge and fit it into the shell before you have the motor or the torque arm. The
+fit-test kit in `print/fit_test/` stands in for the parts you don't have yet.
+
+**Which files.** Use the folder for your shell: `print/` for the Baddley MK3, `print/pirz/` for Frank Pirz. Each
+has an `R` (right foot) and an `L` (left foot) set.
+
+**Print in this order:**
+
+1. **Fit-test kit** (`print/fit_test/`):
+   - `hub_dummy.stl`: the motor's outside shape. It has the 131 mm tyre, the side covers, and the shaft with its
+     flats. Print one in PLA standing on its side cover with the shaft up: 2 walls, 5% infill, and tree supports under the
+     tyre's lower edge (its only overhang). It is about 131 mm across and 103 mm tall. The dummy is the real motor's size, so
+     it shows every clearance the real motor will have.
+   - `axle_coupon_<shell>_<option>_R.stl`: just the axle area of the inboard plate, a 1–2 hour print. Print the one
+     for your shell and option, for example `axle_coupon_baddley_arm_R.stl`. Use it to check that the dummy's shaft
+     slides up the slot and the flats are snug. Once you have the parts, also check that the torque arm drops into
+     its channel (option A) or that the aluminium plate's holes line up (option B).
+2. **The parts that don't depend on the axle option:** `plate_outboard`, the braces and the two roller spacers,
+   right and left.
+3. **The inboard plate for your option** (see [Axle anchor](#axle-anchor-choose-one-of-three)). For option A, wait
+   until you have the torque arm and have measured it, because the channel is built to the arm's size. To test-fit
+   the shell sooner, print the option B or C plate; it is the same plate apart from the axle area.
+
+**Test-fit without the motor:**
+
+1. Press the heat-set inserts in ([section 3](#3-heat-set-inserts)). Screw the braces to the inboard plate.
+2. Slide the dummy's shaft up the slot. It is not threaded, so it just sits there; a cable tie round the shaft
+   holds it.
+3. Fit the outboard plate. Its arch should clear the dummy's tyre by about 3 mm all round.
+4. Slide the shell over the cartridge. Check that:
+   - the leg-pin slots line up;
+   - on Baddley, the two M4 shell screws line up with their bosses; on Pirz, the four tab bolts line up with the
+     nut traps and the ankle bolt goes through;
+   - with the foot standing on the dummy wheel, the shell bottom is the right height off the floor: 15.4 mm on
+     Baddley, 22 mm on Pirz;
+   - the dummy turns by hand without rubbing.
+5. What you can't check yet: the real motor's side cover diameter (100 mm is an estimate), its cable exit, and the
+   axle nut on the thread. Measure those when the motor arrives ([section 0](#0-before-you-print)).
 
 ## 0. Before you print
 
@@ -136,7 +178,8 @@ inserts. You need no metal part, but this is the weakest option:
 | `brace_*` (4) | 1 each | Lying on the 24 × 57 face | 4 walls, 60% infill |
 | `roller_spacer_in/out` | 1 each | Standing up | 100% |
 
-- Use `print/R/` for the right foot and `print/L/` for the left (mirror) foot.
+- Use `print/R/` for the right foot and `print/L/` for the left (mirror) foot (Pirz: `print/pirz/R` and `L`).
+- `plate_inboard` comes from your axle option's folder: `print/` (B), `print/axle_arm/` (A) or `print/axle_printed/` (C).
 - Layer height 0.2 mm. No supports are needed.
 - The plates are 310 mm long. They fit the Ender-5 Max (400 mm), but not the AD5X or Creator 5.
 

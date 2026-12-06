@@ -68,6 +68,10 @@ The check report and `layout.json` go to `artifacts/foot_drive/`, which is gitig
 - **[Bill of materials](BOM.md):** with where to buy each part.
 - **[Firmware](firmware/README.md):** the ZLAC8015D driver library for the ESP32, and a bench-test sketch.
 - `print/R`, `print/L`: print-ready STLs for the right and left feet.
+- `print/fit_test/`: a dummy motor (`hub_dummy.stl`) and small test pieces of the axle area, so you can print and
+  test-fit the cartridge in the shell before the motor arrives ([Start here](docs/BUILD_GUIDE.md#start-here-print-and-test-fit-before-the-motor-arrives)).
+- **Build package:** `tools/package.py` collects the guide (HTML and DOCX), the BOM and every print, cut and STEP
+  file into one zip.
 - `step/`: STEP files for Fusion 360.
 - **Axle anchor, three options** ([details](docs/BUILD_GUIDE.md#axle-anchor-choose-one-of-three)). Only the
   inboard plate changes:

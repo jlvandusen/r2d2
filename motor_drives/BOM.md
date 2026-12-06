@@ -61,8 +61,12 @@ plates 318 × 149 mm, braces 42 × 24 × 12 mm, spacers 14 dia × 9 mm.
 
 ## Printed parts
 
-You need one set per foot: right parts in `print/R/` and left parts in `print/L/`. Print settings are in
-[docs/BUILD_GUIDE.md](docs/BUILD_GUIDE.md#2-print-the-parts).
+You need one set per foot: right parts in `print/R/` and left parts in `print/L/` (Pirz: `print/pirz/R` and `L`).
+Take `plate_inboard` from your axle option's folder: `print/` (B), `print/axle_arm/` (A) or `print/axle_printed/`
+(C). Print settings are in [docs/BUILD_GUIDE.md](docs/BUILD_GUIDE.md#2-print-the-parts).
+
+**Fit-test kit** (`print/fit_test/`), to test-fit before the motor arrives: `hub_dummy.stl` (a dummy motor, roughly
+100 g of PLA) and an `axle_coupon_<shell>_<option>_R.stl` (the axle area of the inboard plate, roughly 40–70 g).
 
 | Part | Per foot | Size (mm) |
 |---|---|---|

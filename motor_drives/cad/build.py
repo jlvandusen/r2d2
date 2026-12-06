@@ -882,10 +882,43 @@ def export(parts, refs, rep):
             else:
                 mm.export(OUT / f"{name}_{side}.stl")            # same as the base part: compared, not committed
         tmp.unlink()
+    fit_test(parts, refs, rep)
     if AXLE == "plate":
         cut_dir = OUT if VARIANT else ROOT / "cut"
         cq.exporters.exportDXF(rep["ap2d"].faces("<Z"), str(cut_dir / "axle_plate.dxf"))
         drill_template(rep, cut_dir / "axle_plate_template.pdf")
+
+
+def fit_test(parts, refs, rep):
+    """Test-fit kit, printable before the motor arrives (print/fit_test/):
+    hub_dummy.stl          the motor's outside shape with its shaft and flats (shaft up): fits the slot, the plates,
+                           the shell and the torque arm exactly where the real motor goes
+    axle_coupon_<v>_R.stl  just the axle area of this build's inboard plate: a 1-2 h print to check the slot, the
+                           torque arm channel or the axle plate holes before printing the whole plate"""
+    import trimesh
+    d = ROOT / "print" / "fit_test"
+    d.mkdir(parents=True, exist_ok=True)
+    S, F, H = rep["S"], P["frame"], P["hub"]
+    xd, zd = S["x_d"], S["z_d"]
+
+    def to_bed(wp, path, up_y):
+        tmp = OUT / "_fit_tmp.stl"
+        cq.exporters.export(wp, str(tmp), tolerance=0.02, angularTolerance=0.1)
+        m = trimesh.load(tmp)
+        m.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2 * up_y, [1, 0, 0]))
+        m.apply_translation(-m.bounds[0])
+        m.export(path)
+        tmp.unlink()
+
+    if not VARIANT:
+        to_bed(refs["hub_motor"], d / "hub_dummy.stl", -1)        # -y (shaft) becomes +z: stands on its outboard cover
+    tag = (SHELL + "_" + AXLE)
+    win = box(xd - 45, xd + 45, -500, 500, rep["zb"] - 1, zd + 42)
+    if AXLE == "arm":
+        TA = F["torque_arm"]
+        win = win.union(box(xd - rep["arm_half"] - 1, xd + rep["arm_half"] + 1, -500, 500, zd, zd + TA["keeper_r"] + 16)
+                        .rotate((xd, 0, zd), (xd, 1, zd), rep["arm_angle"]))
+    to_bed(parts["plate_inboard"].intersect(win), d / f"axle_coupon_{tag}_R.stl", -1)   # face up, as the plate prints
 
 
 def drill_template(rep, out):
