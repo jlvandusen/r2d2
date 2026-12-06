@@ -273,7 +273,7 @@ footer{color:var(--mute);font-size:14px}
 <ol>
 <li>Battery positive goes through the 30 A fuse, as close to the battery as you can put it, then the main switch or e-stop, then to the driver's DC input. Use 14 AWG and XT60 connectors.</li>
 <li>Each motor's three phase wires (U, V, W) and its encoder cable go to one driver channel: left foot to the left channel, right foot to the right. The motor leads are 600 mm: extend them with 16 AWG phases and matching signal wire. Ask ZLTECH for the connector types and pinout before you cut anything.</li>
-<li>RS485: twisted pair from the driver's A/B to the TTL-RS485 module, then to the ESP32's GPIO21 (RX) and GPIO22 (TX). Join grounds.</li>
+<li>RS485: twisted pair from the driver's A/B to the <b>SHADOW ESP32 carrier board</b>, screw terminal J2 (A, B, GND) or JST-XH J12. The carrier has the RS485 chip on board. Fit jumper <b>JP1 on 1-2 (485)</b>, and fit <b>JP2 (TERM)</b> to terminate the carrier end. Join grounds. Without the carrier, use a 3.3 V auto-direction TTL-RS485 module on the ESP32's GPIO21 (RX) and GPIO22 (TX).</li>
 <li>For first setup, plug the USB-RS485 adapter into the same A/B pair instead, and use ZLTECH's PC tool.</li>
 </ol>
 <div>
@@ -315,13 +315,15 @@ arduino-cli upload  --fqbn esp32:esp32:esp32 -p COM5 firmware\ZlacDrive\examples
 </div></section>
 
 <section class="band" id="shadow"><div class="wrap">
-<h2>SHADOW controller: give the driver its own hardware serial port</h2>
-<p>The ESP32 has three hardware UARTs and the ZLAC8015D needs one to itself (115200 baud, replies checked by CRC). In SHADOW, <code>ZlacDrive</code> replaces the Sabertooth calls in <code>DriveController</code>:</p>
-<pre><code>ZlacDrive feet(Serial2, 1);   // UART2, node 1, GPIO21/22
-// init():    feet.begin(21, 22); feet.setMaxRpm(maxFootRpm); feet.start(400, 400, 300);
-// update():  feet.drive(currentFootSpeed, currentFootTurn);   // every loop pass
-// stopAll(): feet.quickStop();</code></pre>
-<p>The dome SyRen and the body MarcDuino only transmit at 9600 baud, so they move to software serial ports on spare pins; Sabertooth feet stay supported as a build option. Pin choices must avoid the USB Host Shield's SPI pins (GPIO5, 17, 18, 19, 23) in the PS3 build.</p>
+<h2>SHADOW controller: the ZLAC8015D is a built-in drive option</h2>
+<p>SHADOW for the ESP32 supports this drive directly, next to the classic Sabertooth and a hoverboard board, with the SyRen still driving the dome. The full controller guide covers the carrier board, its wiring for each drive option, firmware and bring-up: <a href="https://github.com/jlvandusen/SHADOW-R2-ESP32-Conversion/blob/feature/foot-drive-backends/hardware/docs/shadow_esp32_guide.html">SHADOW ESP32 controller and carrier board guide</a>.</p>
+<ol>
+<li>In <code>Config.h</code> choose <code>FOOT_DRIVE_ZLAC8015D</code> (and <code>DOME_DRIVE_SYREN</code> if the dome has a SyRen). With the ZLAC on the motor port, the SyRen moves to its own connector, J4 (GPIO25).</li>
+<li>Set the direction you found on the bench in <code>Config.cpp</code>: <code>zlacInvertLeft</code> and <code>zlacInvertRight</code> (defaults false and true, because the feet are mirror images).</li>
+<li>Speed and ramps: <code>zlacMaxRpm</code> 200 (1.37 m/s on the 131 mm wheel; the motor is rated 270), <code>zlacAccelMs</code> and <code>zlacDecelMs</code> 400, and <code>zlacWatchdogMs</code> 300, which stops both motors if the ESP32 goes quiet.</li>
+<li>Build, flash, and drive with the droid on blocks first. Stick forward must drive forward; flip an invert setting if a wheel runs the wrong way.</li>
+</ol>
+<p>The motor port is UART2 (GPIO21 RX, GPIO22 TX) at 115200 baud, node 1, with GPIO33 driving the RS485 direction on the carrier.</p>
 </div></section>
 
 <section class="band" id="trouble"><div class="wrap">
@@ -470,7 +472,7 @@ const stObs=new ResizeObserver(drawStack);stObs.observe(stk);
  s+=B(400,48,140,50,'Switch / e-stop');
  s+=B(600,30,200,86,'ZLAC8015D','dual servo driver');
  s+=B(860,10,130,56,'Left motor','left foot');s+=B(860,90,130,56,'Right motor','right foot');
- s+=B(600,230,200,60,'TTL-RS485 module','3.3 V, auto direction');
+ s+=B(600,230,200,60,'Carrier board RS485','J2 / J12, JP1 1-2, JP2 on');
  s+=B(330,230,180,60,'ESP32 (SHADOW)','GPIO21 RX, GPIO22 TX');
  s+=B(860,230,130,60,'PC tool','USB-RS485, setup');
  s+=A('M190 73 L238 73',css('red'))+A('M350 73 L398 73',css('red'))+A('M540 73 L598 73',css('red'));
@@ -502,7 +504,7 @@ const el=[[13,'Drive battery','24 V nominal, 10 Ah or more, with BMS: 8S LiFePO4
 [17,'Silicone wire, 14 AWG, red and black','Battery to driver','2 m','https://www.amazon.com/s?k=14+AWG+silicone+wire'],
 [18,'Motor lead extensions','3 × 16 AWG phase wires plus the signal cable, foot to driver','2',''],
 [19,'USB to RS485 adapter','For setting up the driver from a PC','1','https://www.amazon.com/s?k=USB+to+RS485+adapter'],
-[20,'TTL to RS485 module, auto direction, 3.3 V','Connects the droid controller (ESP32) to the driver','1','https://www.amazon.com/s?k=TTL+to+RS485+module+3.3V+auto+direction']];
+[20,'TTL to RS485 module, auto direction, 3.3 V (only without the SHADOW carrier board)','Connects the droid controller (ESP32) to the driver','1','https://www.amazon.com/s?k=TTL+to+RS485+module+3.3V+auto+direction']];
 document.getElementById('bom-el').innerHTML=el.map(r=>`<tr><td>${r[0]}</td><td><b>${esc(r[1])}</b></td><td>${esc(r[2])}</td><td class="n">${esc(r[3])}</td><td>${r[4]?link('Search',r[4]):'Make to length; ask ZLTECH for the connector types'}</td></tr>`).join('');
 /* printed parts: volume cm3 from the build report; grams = volume x 1.27 g/cm3 x ~0.65 fill */
 const P=[['plate_inboard',1,'310 × 140 × 10',284,'PETG-CF / PA-CF (PETG ok)','Flat, inboard face down','5 walls, 40% gyroid, 100% modifier at the slot'],
