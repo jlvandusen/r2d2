@@ -5,3 +5,4 @@ motor_drives/params/baddley_frame.json
 motor_drives/params/pirz_frame.json
 motor_drives/firmware/**/build/
 node_modules/
+motor_drives/local/
